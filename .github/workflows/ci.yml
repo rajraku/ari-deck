@@ -79,7 +79,7 @@ jobs:
           go-version-file: go.mod
       - uses: docker/setup-buildx-action@v3
       - name: Build Asterisk 24 image (cached)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: deploy/asterisk
           tags: arideck-asterisk:24
