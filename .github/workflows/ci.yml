@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go build, vet and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race -coverprofile=coverage.out ./...
+      - run: go build ./cmd/arideck
+
+  web:
+    name: Frontend type check, test and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+  binary:
+    name: Binary with embedded UI
+    needs: [go, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - run: make build
+      - name: Smoke test
+        run: |
+          ARIDECK_LISTEN=127.0.0.1:8080 ./bin/arideck &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+
+  integration:
+    name: Integration (Asterisk 24)
+    needs: go
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Asterisk 24 image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/asterisk
+          tags: arideck-asterisk:24
+          load: true
+          cache-from: type=gha,scope=asterisk-24
+          cache-to: type=gha,mode=max,scope=asterisk-24
+      - name: Generate throwaway passwords
+        run: |
+          {
+            echo "ARI_PASSWORD=$(openssl rand -hex 16)"
+            echo "ARI_RO_PASSWORD=$(openssl rand -hex 16)"
+            echo "SIP_PASSWORD=$(openssl rand -hex 16)"
+            echo "ARIDECK_ADMIN_USER=admin"
+            echo "ARIDECK_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+          } > deploy/.env
+      - name: Start Asterisk
+        run: docker compose -f deploy/docker-compose.yml up -d --wait asterisk
+      - run: make integration
+      - name: Asterisk logs on failure
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs asterisk

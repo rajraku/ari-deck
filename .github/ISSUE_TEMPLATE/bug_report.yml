@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in AriDeck doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: arideck
+    attributes:
+      label: AriDeck version
+      placeholder: "arideck version"
+    validations:
+      required: true
+  - type: input
+    id: asterisk
+    attributes:
+      label: Asterisk version
+      placeholder: "24.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove passwords and phone numbers before pasting.
+      render: text

@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --ok: #1a7f37;
+  --bad: #cf222e;
+  --line: color-mix(in srgb, currentColor 15%, transparent);
+}
+body { margin: 0; }
+header { display: flex; gap: 1rem; align-items: center; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: 0.25rem; flex: 1; }
+nav button[aria-current="true"] { font-weight: 600; text-decoration: underline; }
+button { font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; }
+main { padding: 1rem; }
+.badge { padding: 0.2rem 0.6rem; border-radius: 999px; color: white; font-size: 0.85rem; }
+.badge.ok { background: var(--ok); }
+.badge.bad { background: var(--bad); }
+.toolbar { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; display: inline-block; }
+.dot.ok { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+pre { margin: 0.3rem 0 0; max-width: 60vw; overflow: auto; }
+.muted { opacity: 0.7; }

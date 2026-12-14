@@ -1,0 +1,31 @@
+# AriDeck example configuration. Copy to arideck.yaml and adjust.
+# Every value can also be set with an ARIDECK_* environment variable,
+# for example ARIDECK_ARI_URL. Passwords never go in this file: use
+# ARIDECK_ARI_PASSWORD or ari.password_file.
+listen: 127.0.0.1:8080          # default stays local
+tls:
+  cert_file: ""
+  key_file: ""
+  behind_proxy: false           # true when a reverse proxy terminates TLS
+ari:
+  url: http://127.0.0.1:8088/ari
+  app: arideck                  # Stasis app name
+  subscribe_all: true
+  user: arideck
+  password_file: /etc/arideck/ari.pass
+  read_only_user: ""            # optional, e.g. arideck_ro
+  read_only_password_file: ""
+users:
+  enabled: true                 # false = the bootstrap admin is the only account
+admin:
+  user: admin                   # first admin; password only from ARIDECK_ADMIN_PASSWORD
+ami:
+  enabled: false                # later phase
+events:
+  buffer: 10000
+  history_days: 7               # 0 = memory only
+store:
+  path: /var/lib/arideck/arideck.db
+log:
+  level: info
+  format: json                  # or text

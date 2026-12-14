@@ -1,0 +1,23 @@
+# Secrets: never commit these
+.env
+deploy/.env
+*.pass
+*.pem
+*.key
+
+# Build output
+/bin/
+/dist/
+web/dist/*
+!web/dist/.gitkeep
+web/node_modules/
+coverage.out
+
+# Local data
+*.db
+arideck.yaml
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store

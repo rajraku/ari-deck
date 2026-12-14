@@ -1,0 +1,19 @@
+AriDeck
+Copyright 2026 The AriDeck Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+AriDeck works with Asterisk. Asterisk is a registered trademark of
+Sangoma Technologies. AriDeck is not affiliated with or endorsed by
+Sangoma or the Asterisk project.
+
+-----------------------------------------------------------------------
+This product includes software developed by CyCore Systems, Inc.:
+
+  CyCoreSystems/ari (https://github.com/CyCoreSystems/ari)
+  Copyright 2016 CyCore Systems, Inc.
+  Licensed under the Apache License, Version 2.0
+
+Other third-party components and their licenses are listed in
+THIRD_PARTY_LICENSES, generated at release time with go-licenses and
+the npm license report.

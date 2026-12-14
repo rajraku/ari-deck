@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something AriDeck should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task you're trying to get done, in your own words.
+    validations:
+      required: true
+  - type: input
+    id: ari
+    attributes:
+      label: ARI operation, if you know it
+      placeholder: "POST /bridges/{bridgeId}/moh"
