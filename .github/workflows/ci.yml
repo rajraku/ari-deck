@@ -67,6 +67,44 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 0.5; done
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
 
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - name: Build AriDeck image (not pushed)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          tags: arideck:local
+          load: true
+          push: false
+          cache-from: type=gha,scope=arideck
+          cache-to: type=gha,mode=max,scope=arideck
+      - name: Start with only the admin password and no Asterisk
+        run: |
+          docker run -d --name arideck -p 127.0.0.1:8080:8080 \
+            -e ARIDECK_ADMIN_PASSWORD="$(openssl rand -hex 16)" \
+            -e ARIDECK_LISTEN=0.0.0.0:8080 -e ARIDECK_TLS_BEHIND_PROXY=true \
+            arideck:local
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/api/v1/health
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:8080/api/v1/system/capabilities | jq -e '.ari.configured == false and .ari.connected == false'
+          docker logs arideck 2>&1 | grep -q 'generated a new secret key'
+      - name: Secret key survives a restart
+        run: |
+          docker restart arideck
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/health && break; sleep 1; done
+          test "$(docker logs arideck 2>&1 | grep -c 'generated a new secret key')" = 1
+      - name: Logs
+        if: always()
+        run: docker logs arideck || true
+
   integration:
     name: Integration (Asterisk 24)
     needs: go
@@ -99,3 +137,26 @@ jobs:
       - name: Asterisk logs on failure
         if: failure()
         run: docker compose -f deploy/asterisk/docker-compose.yml logs asterisk
+      - name: Stop the standalone test server
+        run: docker compose -f deploy/asterisk/docker-compose.yml down
+      - name: Build AriDeck image (cached)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          tags: arideck:local
+          load: true
+          push: false
+          cache-from: type=gha,scope=arideck
+      - name: AriDeck and the test server together
+        run: |
+          echo "ARIDECK_ADMIN_PASSWORD=$(openssl rand -hex 16)" > .env
+          docker compose -f deploy/docker-compose.with-asterisk.yml up -d --wait --no-build
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/api/v1/system/capabilities | jq -e '.ari.connected == true' && exit 0
+            sleep 1
+          done
+          curl -sS http://127.0.0.1:8080/api/v1/system/capabilities
+          exit 1
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose -f deploy/docker-compose.with-asterisk.yml logs

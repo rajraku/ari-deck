@@ -10,6 +10,7 @@
 name: arideck
 services:
   arideck:
+    image: arideck:local
     build:
       context: ..
       dockerfile: Dockerfile
