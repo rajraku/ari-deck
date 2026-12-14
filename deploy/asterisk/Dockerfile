@@ -16,7 +16,9 @@ RUN curl -fsSL "https://downloads.asterisk.org/pub/telephony/asterisk/asterisk-$
     && menuselect/menuselect --enable CORE-SOUNDS-EN-ULAW menuselect.makeopts \
     && make -j"$(nproc)" >/dev/null \
     && make install DESTDIR=/out >/dev/null \
-    && make samples DESTDIR=/out >/dev/null
+    && make samples DESTDIR=/out >/dev/null \
+    # Debian's /var/run is a symlink to /run, so move run files there.
+    && mkdir -p /out/run && cp -a /out/var/run/. /out/run/ && rm -rf /out/var/run
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
