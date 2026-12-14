@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-dist
           path: web/dist
@@ -79,7 +79,7 @@ jobs:
           go-version-file: go.mod
       - uses: docker/setup-buildx-action@v3
       - name: Build Asterisk 24 image (cached)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: deploy/asterisk
           tags: arideck-asterisk:24
