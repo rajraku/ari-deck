@@ -1,0 +1,9 @@
+# AriDeck and the optional Asterisk 24 test server together, on one network.
+#   cp deploy/.env.example deploy/.env                     # ARIDECK_ARI_URL=http://asterisk:8088/ari
+#   cp deploy/asterisk/.env.example deploy/asterisk/.env   # ARI_PASSWORD = ARIDECK_ARI_PASSWORD
+#   docker compose -f deploy/docker-compose.with-asterisk.yml up --build
+# AriDeck retries until Asterisk is up, so the start order does not matter.
+name: arideck
+include:
+  - asterisk/docker-compose.yml
+  - docker-compose.yml

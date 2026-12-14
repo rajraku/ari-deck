@@ -92,12 +92,10 @@ jobs:
             echo "ARI_PASSWORD=$(openssl rand -hex 16)"
             echo "ARI_RO_PASSWORD=$(openssl rand -hex 16)"
             echo "SIP_PASSWORD=$(openssl rand -hex 16)"
-            echo "ARIDECK_ADMIN_USER=admin"
-            echo "ARIDECK_ADMIN_PASSWORD=$(openssl rand -hex 16)"
-          } > deploy/.env
+          } > deploy/asterisk/.env
       - name: Start Asterisk
-        run: docker compose -f deploy/docker-compose.yml up -d --wait asterisk
+        run: docker compose -f deploy/asterisk/docker-compose.yml up -d --wait
       - run: make integration
       - name: Asterisk logs on failure
         if: failure()
-        run: docker compose -f deploy/docker-compose.yml logs asterisk
+        run: docker compose -f deploy/asterisk/docker-compose.yml logs asterisk

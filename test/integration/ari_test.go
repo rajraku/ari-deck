@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package integration runs AriDeck against a real Asterisk 24 started with
-// deploy/docker-compose.yml. Run with: make integration
+// the optional test server in deploy/asterisk. Run with: make integration
 package integration
 
 import (
@@ -23,7 +23,7 @@ func connect(t *testing.T) *ari.Manager {
 		t.Fatal(err)
 	}
 	if cfg.ARI.Password == "" {
-		t.Skip("ARIDECK_ARI_PASSWORD not set; start Asterisk with make dev-up")
+		t.Skip("ARIDECK_ARI_PASSWORD not set; start the test Asterisk with make pbx-up, then make integration")
 	}
 	return ari.NewManager(cfg.ARI, events.NewHub(100, 100), nil)
 }

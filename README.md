@@ -14,16 +14,33 @@ browser ──HTTPS + one WebSocket──▶ arideck ──ARI REST + events─�
 
 AriDeck grows one group of ARI resources per release, from v0.1 (conferences, phones, sounds and a live event console) to every ARI operation at v1.0. See [ROADMAP.md](ROADMAP.md) for the phases.
 
-## Quick start (Docker, about five minutes)
+## Quick start (Docker)
 
-Needs Docker with Compose.
+Needs Docker with Compose. AriDeck runs on its own and connects to an Asterisk you already have. Asterisk is not part of the AriDeck stack.
 
 ```sh
-cp deploy/.env.example deploy/.env    # then set the passwords in deploy/.env
+cp deploy/.env.example deploy/.env    # set ARIDECK_ARI_URL, the ARI password and the admin password
 docker compose -f deploy/docker-compose.yml up --build
 ```
 
-Open http://localhost:8080. The stack builds Asterisk 24 from source the first time, which takes a while.
+Open http://localhost:8080. For an Asterisk on the same machine, use `ARIDECK_ARI_URL=http://host.docker.internal:8088/ari`.
+
+### No Asterisk yet? Optional test server
+
+[`deploy/asterisk`](deploy/asterisk) has an Asterisk 24 test server with ARI, two SIP phones (1001, 1002) and a conference extension (8000) set up. It is optional and runs as its own service. The first build compiles Asterisk from source, which takes a while.
+
+```sh
+# Test server on its own (ARI on http://localhost:8088/ari)
+cp deploy/asterisk/.env.example deploy/asterisk/.env   # set the passwords
+docker compose -f deploy/asterisk/docker-compose.yml up -d --build
+
+# Or AriDeck and the test server together, on one Docker network
+#   in deploy/.env: ARIDECK_ARI_URL=http://asterisk:8088/ari
+#   and ARIDECK_ARI_PASSWORD equal to ARI_PASSWORD in deploy/asterisk/.env
+docker compose -f deploy/docker-compose.with-asterisk.yml up --build
+```
+
+`make up`, `make pbx-up` and `make dev-up` run the same three setups.
 
 ## Running against your own Asterisk
 
@@ -97,7 +114,7 @@ internal/auth/      users, roles, bootstrap admin, origin checks
 internal/store/     SQLite: users, audit log, event history
 internal/ami/       optional AMI client (later phase)
 web/                React + TypeScript + Vite; build is embedded in the binary
-deploy/             Docker dev stack with Asterisk 24
+deploy/             Docker setup for AriDeck; deploy/asterisk is the optional Asterisk 24 test server
 test/integration/   tests against a real Asterisk
 ```
 

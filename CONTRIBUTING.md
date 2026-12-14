@@ -18,10 +18,10 @@ For UI work, run the Go service (`./bin/arideck`) and `cd web && npm run dev`; V
 ## Integration tests
 
 ```sh
-cp deploy/.env.example deploy/.env   # set passwords
-make dev-up                          # Asterisk 24 + AriDeck in Docker
+cp deploy/asterisk/.env.example deploy/asterisk/.env   # set passwords
+make pbx-up                                            # Asterisk 24 test server in Docker
 make integration
-make dev-down
+make pbx-down
 ```
 
 ## How the code is organised

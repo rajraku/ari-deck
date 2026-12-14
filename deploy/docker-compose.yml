@@ -1,34 +1,29 @@
-# Local dev stack: Asterisk 24 plus AriDeck.
-#   cp deploy/.env.example deploy/.env   # then edit the passwords
+# AriDeck on its own, pointed at an Asterisk you already run.
+#   cp deploy/.env.example deploy/.env   # set the ARI URL and passwords
 #   docker compose -f deploy/docker-compose.yml up --build
-# AriDeck: http://localhost:8080   ARI: http://localhost:8088/ari
+# AriDeck: http://localhost:8080
+#
+# No Asterisk yet? deploy/asterisk/ has an optional Asterisk 24 test server,
+# and deploy/docker-compose.with-asterisk.yml runs both together.
+name: arideck
 services:
-  asterisk:
-    build: ./asterisk
-    image: arideck-asterisk:24
-    env_file: .env
-    ports:
-      - "127.0.0.1:8088:8088"
-      - "127.0.0.1:5060:5060/udp"
-    healthcheck:
-      test: ["CMD", "asterisk", "-rx", "core show uptime"]
-      interval: 5s
-      retries: 30
-
   arideck:
     build:
       context: ..
       dockerfile: Dockerfile
-    depends_on:
-      asterisk:
-        condition: service_healthy
     environment:
       ARIDECK_LISTEN: 0.0.0.0:8080
       ARIDECK_TLS_BEHIND_PROXY: "true" # dev only: plain HTTP on localhost
-      ARIDECK_ARI_URL: http://asterisk:8088/ari
-      ARIDECK_ARI_PASSWORD: ${ARI_PASSWORD}
+      ARIDECK_ARI_URL: ${ARIDECK_ARI_URL:?set ARIDECK_ARI_URL in deploy/.env}
+      ARIDECK_ARI_APP: ${ARIDECK_ARI_APP:-arideck}
+      ARIDECK_ARI_USER: ${ARIDECK_ARI_USER:-arideck}
+      ARIDECK_ARI_PASSWORD: ${ARIDECK_ARI_PASSWORD}
       ARIDECK_ADMIN_USER: ${ARIDECK_ADMIN_USER:-admin}
       ARIDECK_ADMIN_PASSWORD: ${ARIDECK_ADMIN_PASSWORD}
       ARIDECK_LOG_FORMAT: text
+    # Lets ARIDECK_ARI_URL use host.docker.internal for an Asterisk on this machine.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8080:8080"
+    restart: unless-stopped

@@ -1,6 +1,7 @@
 # Secrets: never commit these
 .env
 deploy/.env
+deploy/asterisk/.env
 *.pass
 *.pem
 *.key
