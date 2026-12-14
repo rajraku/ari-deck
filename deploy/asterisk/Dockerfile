@@ -13,7 +13,9 @@ RUN curl -fsSL "https://downloads.asterisk.org/pub/telephony/asterisk/asterisk-$
         | tar xz --strip-components=1 \
     && ./configure --with-pjproject-bundled --without-dahdi >/dev/null \
     && make menuselect.makeopts \
-    && menuselect/menuselect --enable CORE-SOUNDS-EN-ULAW menuselect.makeopts \
+    # BUILD_NATIVE (on by default) compiles for this machine's CPU, so a
+    # cached image can crash with "illegal instruction" on another runner.
+    && menuselect/menuselect --disable BUILD_NATIVE --enable CORE-SOUNDS-EN-ULAW menuselect.makeopts \
     && make -j"$(nproc)" >/dev/null \
     && make install DESTDIR=/out >/dev/null \
     && make samples DESTDIR=/out >/dev/null \
