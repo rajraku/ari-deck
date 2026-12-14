@@ -3,7 +3,7 @@ package auth
 import (
 	"errors"
 
-	"github.com/rajraku/arideck/internal/config"
+	"github.com/rajraku/ari-deck/internal/config"
 )
 
 // ErrNoAdminPassword is returned when there are no users yet and no

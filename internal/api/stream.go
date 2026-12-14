@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 // streamQueue is how many events one browser may fall behind before it is

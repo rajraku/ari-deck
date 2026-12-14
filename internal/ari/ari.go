@@ -16,8 +16,8 @@ import (
 	lib "github.com/CyCoreSystems/ari/v6"
 	"github.com/CyCoreSystems/ari/v6/client/native"
 
-	"github.com/rajraku/arideck/internal/config"
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/config"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 // Status is a snapshot of the ARI link, safe to show in the UI.

@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rajraku/arideck/internal/ari"
-	"github.com/rajraku/arideck/internal/auth"
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/ari"
+	"github.com/rajraku/ari-deck/internal/auth"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 // Version is set by main from build flags.

@@ -1,4 +1,4 @@
-module github.com/rajraku/arideck
+module github.com/rajraku/ari-deck
 
 go 1.26
 

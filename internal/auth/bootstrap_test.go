@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/rajraku/arideck/internal/config"
+	"github.com/rajraku/ari-deck/internal/config"
 )
 
 func TestBootstrap(t *testing.T) {

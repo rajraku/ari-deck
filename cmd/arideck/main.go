@@ -22,12 +22,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rajraku/arideck/internal/api"
-	"github.com/rajraku/arideck/internal/ari"
-	"github.com/rajraku/arideck/internal/auth"
-	"github.com/rajraku/arideck/internal/config"
-	"github.com/rajraku/arideck/internal/events"
-	"github.com/rajraku/arideck/web"
+	"github.com/rajraku/ari-deck/internal/api"
+	"github.com/rajraku/ari-deck/internal/ari"
+	"github.com/rajraku/ari-deck/internal/auth"
+	"github.com/rajraku/ari-deck/internal/config"
+	"github.com/rajraku/ari-deck/internal/events"
+	"github.com/rajraku/ari-deck/web"
 )
 
 // version is set at release time: -ldflags "-X main.version=v0.1.0".

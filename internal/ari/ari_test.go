@@ -9,8 +9,8 @@ import (
 	lib "github.com/CyCoreSystems/ari/v6"
 	"github.com/CyCoreSystems/ari/v6/client/native"
 
-	"github.com/rajraku/arideck/internal/config"
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/config"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 func TestRunRecordsFailureAndStopsOnCancel(t *testing.T) {

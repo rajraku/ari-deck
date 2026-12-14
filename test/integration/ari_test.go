@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rajraku/arideck/internal/ari"
-	"github.com/rajraku/arideck/internal/config"
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/ari"
+	"github.com/rajraku/ari-deck/internal/config"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 func connect(t *testing.T) *ari.Manager {

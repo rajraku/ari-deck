@@ -12,8 +12,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/rajraku/arideck/internal/ari"
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/ari"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 type fakeARI struct{ st ari.Status }

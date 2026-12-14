@@ -10,7 +10,7 @@ package state
 import (
 	"sync"
 
-	"github.com/rajraku/arideck/internal/events"
+	"github.com/rajraku/ari-deck/internal/events"
 )
 
 // Cache is the live model. All methods are safe for concurrent use.
