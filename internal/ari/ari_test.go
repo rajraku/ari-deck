@@ -3,6 +3,9 @@ package ari
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,8 +41,73 @@ func testARI() config.ARI {
 	return c
 }
 
+// fakeARI answers GET /ari/asterisk/info, accepting only arideck:secret.
+func fakeARI(t *testing.T) config.ARI {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, ok := r.BasicAuth(); !ok || u != "arideck" || p != "secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/ari/asterisk/info" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := testARI()
+	c.URL = srv.URL + "/ari"
+	c.Password = "secret"
+	return c
+}
+
+func TestEventsURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://asterisk:8088/ari":    "ws://asterisk:8088/ari/events",
+		"http://10.0.0.5:8088/ari/":   "ws://10.0.0.5:8088/ari/events",
+		"https://pbx.example/ari?x=1": "wss://pbx.example/ari/events",
+	} {
+		got, err := eventsURL(in)
+		if err != nil || got != want {
+			t.Errorf("eventsURL(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := eventsURL("ftp://pbx/ari"); err == nil {
+		t.Error("expected an error for a non-http URL")
+	}
+}
+
+func TestConnectUsesServerEventsURL(t *testing.T) {
+	cfg := fakeARI(t)
+	m := NewManager(cfg, events.NewHub(10, 10), nil)
+	var got string
+	m.dial = func(ctx context.Context, o *native.Options) (lib.Client, error) {
+		got = o.WebsocketURL
+		return nil, errors.New("stop here")
+	}
+	_, _, _ = m.Connect(context.Background())
+	if want := "ws://" + strings.TrimPrefix(cfg.URL, "http://") + "/events"; got != want {
+		t.Fatalf("WebsocketURL = %q, want %q", got, want)
+	}
+}
+
+func TestConnectFailsFastOnWrongPassword(t *testing.T) {
+	cfg := fakeARI(t)
+	cfg.Password = "wrong"
+	m := NewManager(cfg, events.NewHub(10, 10), nil)
+	m.dial = func(ctx context.Context, _ *native.Options) (lib.Client, error) {
+		t.Fatal("dialled after ARI refused the password")
+		return nil, nil
+	}
+	_, _, err := m.Connect(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "password") {
+		t.Fatalf("Connect = %v", err)
+	}
+}
+
 func TestRunRecordsFailureAndStopsOnCancel(t *testing.T) {
-	m := NewManager(testARI(), events.NewHub(10, 10), nil)
+	m := NewManager(fakeARI(t), events.NewHub(10, 10), nil)
 	attempts := 0
 	m.dial = func(ctx context.Context, _ *native.Options) (lib.Client, error) {
 		attempts++

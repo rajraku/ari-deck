@@ -8,8 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -84,21 +87,34 @@ func (m *Manager) Client() lib.Client {
 }
 
 // Connect makes one connection attempt and reads the Asterisk version.
-// It is used by "arideck doctor" and by Run.
+// It is used by "arideck doctor" and by Run. The client stays connected
+// until ctx is cancelled or Close is called.
 func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
 	if !m.cfg.Configured() {
 		return nil, "", ErrNotConfigured
 	}
+	wsURL, err := eventsURL(m.cfg.URL)
+	if err != nil {
+		return nil, "", err
+	}
+	httpClient := &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: &TracingTransport{Recorder: m.recorder},
+	}
+	// The library retries its WebSocket dial forever and only returns once
+	// connected, so a wrong address or password would hang here. Check
+	// with one REST call first to fail fast with a clear message.
+	if err := m.probe(ctx, httpClient); err != nil {
+		return nil, "", err
+	}
 	cl, err := m.dial(ctx, &native.Options{
 		Application:  m.cfg.App,
 		URL:          m.cfg.URL,
+		WebsocketURL: wsURL,
 		Username:     m.cfg.User,
 		Password:     m.cfg.Password,
 		SubscribeAll: m.cfg.SubscribeAll,
-		HTTPClient: &http.Client{
-			Timeout:   10 * time.Second,
-			Transport: &TracingTransport{Recorder: m.recorder},
-		},
+		HTTPClient:   httpClient,
 	})
 	if err != nil {
 		return nil, "", err
@@ -109,6 +125,48 @@ func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
 		return nil, "", err
 	}
 	return cl, info.SystemInfo.Version, nil
+}
+
+// probe makes one authenticated GET /asterisk/info.
+func (m *Manager) probe(ctx context.Context, hc *http.Client) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(m.cfg.URL, "/")+"/asterisk/info", nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(m.cfg.User, m.cfg.Password)
+	res, err := hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach ARI at %s: %w", m.cfg.URL, err)
+	}
+	res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusUnauthorized:
+		return fmt.Errorf("ARI refused user %q: check the ARI user and password (ari.conf)", m.cfg.User)
+	case res.StatusCode != http.StatusOK:
+		return fmt.Errorf("ARI at %s answered %s", m.cfg.URL, res.Status)
+	}
+	return nil
+}
+
+// eventsURL turns the ARI base URL into its WebSocket events URL:
+// http://pbx:8088/ari becomes ws://pbx:8088/ari/events. The library
+// would otherwise default to ws://localhost:8088/ari/events.
+func eventsURL(base string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("ari.url: %w", err)
+	}
+	switch u.Scheme {
+	case "http":
+		u.Scheme = "ws"
+	case "https":
+		u.Scheme = "wss"
+	default:
+		return "", fmt.Errorf("ari.url %q must start with http:// or https://", base)
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/events"
+	u.RawQuery, u.Fragment = "", ""
+	return u.String(), nil
 }
 
 // Run connects, forwards events and reconnects until ctx is cancelled.
