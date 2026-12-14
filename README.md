@@ -100,7 +100,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 ```
 cmd/arideck/        main: commands (serve, doctor, version), flags
 internal/config/    .env + YAML + ARIDECK_* loading and validation
-internal/ari/       the one ARI connection: connect, reconnect, forward events
+internal/ari/       the one ARI connection: connect, reconnect, forward events, call tracing
 internal/events/    event hub: number, buffer, filter, fan out to browsers
 internal/state/     live model of bridges, channels and endpoints
 internal/service/   use cases such as "create a conference"

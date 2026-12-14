@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -38,6 +39,9 @@ type Manager struct {
 	client lib.Client
 	status Status
 
+	// recorder receives traced ARI HTTP calls; nil records nothing.
+	recorder Recorder
+
 	// dial is swapped in tests.
 	dial func(ctx context.Context, opts *native.Options) (lib.Client, error)
 }
@@ -55,6 +59,10 @@ func NewManager(cfg config.ARI, hub *events.Hub, log *slog.Logger) *Manager {
 		dial:   native.ConnectWithContext,
 	}
 }
+
+// SetRecorder sends every ARI HTTP call to r, for the call trace view.
+// Call it before Run.
+func (m *Manager) SetRecorder(r Recorder) { m.recorder = r }
 
 // Status returns the current link status.
 func (m *Manager) Status() Status {
@@ -79,6 +87,10 @@ func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
 		Username:     m.cfg.User,
 		Password:     m.cfg.Password,
 		SubscribeAll: m.cfg.SubscribeAll,
+		HTTPClient: &http.Client{
+			Timeout:   10 * time.Second,
+			Transport: &TracingTransport{Recorder: m.recorder},
+		},
 	})
 	if err != nil {
 		return nil, "", err
