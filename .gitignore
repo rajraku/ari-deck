@@ -1,7 +1,6 @@
 # Secrets: never commit these
 .env
 deploy/.env
-deploy/asterisk/.env
 *.pass
 *.pem
 *.key
@@ -14,7 +13,8 @@ web/dist/*
 web/node_modules/
 coverage.out
 
-# Local data
+# Local data (database and generated secret key)
+/data/
 *.db
 arideck.yaml
 

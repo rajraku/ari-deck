@@ -1,6 +1,6 @@
 # Optional Asterisk 24 test server for trying AriDeck and running the
 # integration tests. Not needed if you already have an Asterisk.
-#   cp deploy/asterisk/.env.example deploy/asterisk/.env   # set the passwords
+#   cp deploy/.env.example deploy/.env   # set the passwords
 #   docker compose -f deploy/asterisk/docker-compose.yml up -d --build
 # ARI: http://localhost:8088/ari   SIP: udp 5060 (phones 1001 and 1002)
 # The first build compiles Asterisk from source and takes a while.
@@ -9,7 +9,7 @@ services:
   asterisk:
     build: .
     image: arideck-asterisk:24
-    env_file: .env
+    env_file: ../.env   # deploy/.env
     ports:
       - "127.0.0.1:8088:8088"
       - "127.0.0.1:5060:5060/udp"

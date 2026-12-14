@@ -1,9 +1,23 @@
 # AriDeck and the optional Asterisk 24 test server together, on one network.
-#   cp deploy/.env.example deploy/.env                     # ARIDECK_ARI_URL=http://asterisk:8088/ari
-#   cp deploy/asterisk/.env.example deploy/asterisk/.env   # ARI_PASSWORD = ARIDECK_ARI_PASSWORD
+#   cp .env.example .env                  # ARIDECK_ADMIN_PASSWORD
+#   cp deploy/.env.example deploy/.env    # the test server's passwords
 #   docker compose -f deploy/docker-compose.with-asterisk.yml up --build
-# AriDeck retries until Asterisk is up, so the start order does not matter.
+# AriDeck is pointed at the test server for you, so there is nothing to set
+# on the Settings screen.
 name: arideck
 include:
   - asterisk/docker-compose.yml
-  - docker-compose.yml
+services:
+  arideck:
+    extends:
+      file: docker-compose.yml
+      service: arideck
+    environment:
+      ARIDECK_ARI_URL: http://asterisk:8088/ari
+      ARIDECK_ARI_PASSWORD: ${ARI_PASSWORD:?set ARI_PASSWORD in deploy/.env}
+    depends_on:
+      asterisk:
+        condition: service_healthy
+
+volumes:
+  arideck-data:

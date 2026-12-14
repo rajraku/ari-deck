@@ -7,6 +7,8 @@
 //
 // Settings come from ARIDECK_* environment variables, a .env file in the
 // working directory, and an optional YAML file, in that order of priority.
+// Only ARIDECK_ADMIN_PASSWORD is needed to start; with no Asterisk server
+// set, AriDeck runs unconnected until an admin sets one.
 package main
 
 import (
@@ -27,6 +29,7 @@ import (
 	"github.com/rajraku/ari-deck/internal/auth"
 	"github.com/rajraku/ari-deck/internal/config"
 	"github.com/rajraku/ari-deck/internal/events"
+	"github.com/rajraku/ari-deck/internal/secret"
 	"github.com/rajraku/ari-deck/web"
 )
 
@@ -94,6 +97,23 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// The key is not used until saved settings arrive in v0.1, but loading
+	// it now means the file exists from the first start and gets backed up.
+	keyPath := cfg.SecretKeyPath()
+	_, src, err := secret.Load(cfg.SecretKey, keyPath)
+	if err != nil {
+		return err
+	}
+	switch src {
+	case secret.GeneratedFile:
+		log.Info("generated a new secret key; back it up with the database", "path", keyPath)
+	case secret.FromFile:
+		log.Debug("secret key loaded", "path", keyPath)
+	}
+	if !cfg.ARI.Configured() {
+		log.Warn("no Asterisk server set; sign in as an admin and set it on the Settings screen, or set ari.url in the config file")
+	}
+
 	hub := events.NewHub(cfg.Events.Buffer, 512)
 	mgr := ari.NewManager(cfg.ARI, hub, log)
 	go func() {
@@ -138,6 +158,9 @@ func doctor(args []string) error {
 	cfg, err := loadConfig("doctor", args)
 	if err != nil {
 		return err
+	}
+	if !cfg.ARI.Configured() {
+		return errors.New("no Asterisk server set: an admin sets it on the Settings screen, or set ari.url in the config file (or ARIDECK_ARI_URL)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

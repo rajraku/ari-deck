@@ -92,7 +92,7 @@ jobs:
             echo "ARI_PASSWORD=$(openssl rand -hex 16)"
             echo "ARI_RO_PASSWORD=$(openssl rand -hex 16)"
             echo "SIP_PASSWORD=$(openssl rand -hex 16)"
-          } > deploy/asterisk/.env
+          } > deploy/.env
       - name: Start Asterisk
         run: docker compose -f deploy/asterisk/docker-compose.yml up -d --wait
       - run: make integration

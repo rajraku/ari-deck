@@ -24,6 +24,32 @@ func TestDefaultsAreLocalOnly(t *testing.T) {
 	}
 }
 
+func TestStartsWithoutAsterisk(t *testing.T) {
+	cfg, err := Load("", env(map[string]string{"ARIDECK_ADMIN_PASSWORD": "pw"}))
+	if err != nil {
+		t.Fatalf("only the admin password set: %v", err)
+	}
+	if cfg.ARI.Configured() {
+		t.Fatalf("no ARI URL should mean not configured, got %q", cfg.ARI.URL)
+	}
+	if got := cfg.StorePath(); got != filepath.Join("data", "arideck.db") {
+		t.Errorf("StorePath = %q", got)
+	}
+	if got := cfg.SecretKeyPath(); got != filepath.Join("data", "secret.key") {
+		t.Errorf("SecretKeyPath = %q", got)
+	}
+}
+
+func TestSecretKeyNotReadFromYAML(t *testing.T) {
+	yml := filepath.Join(t.TempDir(), "arideck.yaml")
+	if err := os.WriteFile(yml, []byte("secret_key: oops\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(yml, env(nil)); err == nil {
+		t.Fatal("expected an error for a secret key in YAML")
+	}
+}
+
 func TestYAMLThenEnv(t *testing.T) {
 	dir := t.TempDir()
 	pass := filepath.Join(dir, "ari.pass")

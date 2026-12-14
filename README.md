@@ -14,51 +14,52 @@ browser ──HTTPS + one WebSocket──▶ arideck ──ARI REST + events─�
 
 AriDeck grows one group of ARI resources per release, from v0.1 (conferences, phones, sounds and a live event console) to every ARI operation at v1.0. See [ROADMAP.md](ROADMAP.md) for the phases.
 
-## Quick start (Docker)
+## Quick start
 
-Needs Docker with Compose. AriDeck runs on its own and connects to an Asterisk you already have. Asterisk is not part of the AriDeck stack.
+AriDeck needs one setting to start: the first admin's password. Everything else has a default, and the Asterisk server is set on the Settings screen after you sign in.
 
 ```sh
-cp deploy/.env.example deploy/.env    # set ARIDECK_ARI_URL, the ARI password and the admin password
-docker compose -f deploy/docker-compose.yml up --build
+cp .env.example .env    # set ARIDECK_ADMIN_PASSWORD
 ```
 
-Open http://localhost:8080. For an Asterisk on the same machine, use `ARIDECK_ARI_URL=http://host.docker.internal:8088/ari`.
+Then run it either way:
+
+- **Docker:** `docker compose -f deploy/docker-compose.yml up --build` (or `make up`). For an Asterisk on the same machine, its address is `http://host.docker.internal:8088/ari`.
+- **Binary:** `make all && ./bin/arideck` (needs Go 1.26+ and Node 22+), or download a release.
+
+Open http://localhost:8080. Until a server is set, AriDeck runs unconnected and says so at the top of the page.
+
+> **Today (phase 0):** sign-in and the Settings screen arrive in v0.1. Until then, set the server in the config file (`ari.url`, see below) or with `ARIDECK_ARI_URL` and `ARIDECK_ARI_PASSWORD` in `.env`, then run `./bin/arideck doctor` to check the connection.
 
 ### No Asterisk yet? Optional test server
 
-[`deploy/asterisk`](deploy/asterisk) has an Asterisk 24 test server with ARI, two SIP phones (1001, 1002) and a conference extension (8000) set up. It is optional and runs as its own service. The first build compiles Asterisk from source, which takes a while.
+[`deploy/asterisk`](deploy/asterisk) has an Asterisk 24 test server with ARI, two SIP phones (1001, 1002) and a conference extension (8000) set up. It is optional, runs as its own service, and keeps its passwords in `deploy/.env`. The first build compiles Asterisk from source, which takes a while.
 
 ```sh
+cp deploy/.env.example deploy/.env    # the test server's passwords
+
 # Test server on its own (ARI on http://localhost:8088/ari)
-cp deploy/asterisk/.env.example deploy/asterisk/.env   # set the passwords
 docker compose -f deploy/asterisk/docker-compose.yml up -d --build
 
-# Or AriDeck and the test server together, on one Docker network
-#   in deploy/.env: ARIDECK_ARI_URL=http://asterisk:8088/ari
-#   and ARIDECK_ARI_PASSWORD equal to ARI_PASSWORD in deploy/asterisk/.env
+# Or AriDeck and the test server together; AriDeck is pointed at it for you
 docker compose -f deploy/docker-compose.with-asterisk.yml up --build
 ```
 
-`make up`, `make pbx-up` and `make dev-up` run the same three setups.
+`make pbx-up` and `make dev-up` run the same two setups.
 
-## Running against your own Asterisk
+## Settings
 
-1. Build: `make all` (needs Go 1.26+ and Node 22+), or download a release.
-2. Copy `.env.example` to `.env` and fill in the ARI URL, ARI password and the first admin's password.
-3. Run `./bin/arideck doctor` to check the ARI connection, then `./bin/arideck`.
+Settings come from, highest priority first: environment variables (`ARIDECK_*`), the `.env` file, an optional YAML config file (`-config arideck.yaml`, see [`arideck.example.yaml`](arideck.example.yaml)), and built-in defaults. Passwords and the secret key are only read from the environment or from a file path, never from the YAML, so the YAML can live in Git.
 
-AriDeck listens on `127.0.0.1:8080` by default. To reach it from other machines, set up TLS (`tls.cert_file` and `tls.key_file`) or put it behind a reverse proxy and set `tls.behind_proxy: true`.
+- **Asterisk server:** set by an admin on the Settings screen and saved in AriDeck's database, with the ARI password encrypted. A server in the config file or environment takes priority.
+- **Data folder:** `data/` in the folder AriDeck runs from (`/data` in Docker) holds the database and `secret.key`, the key that encrypts saved passwords. AriDeck creates the key on first start unless `ARIDECK_SECRET_KEY` is set. Back up the whole folder: without the key, saved passwords have to be entered again.
+- **Network:** AriDeck listens on `127.0.0.1:8080` by default. To reach it from other machines, set up TLS (`tls.cert_file` and `tls.key_file`) or put it behind a reverse proxy and set `tls.behind_proxy: true`.
 
 ### Sign-in
 
-On first start AriDeck creates one admin from `ARIDECK_ADMIN_USER` and `ARIDECK_ADMIN_PASSWORD` (normally in `.env`) and asks for a new password at first sign-in. After that the `.env` values are ignored, and every other user is managed in the web UI. Set `ARIDECK_USERS_ENABLED=false` to keep that admin as the only account. There are no password rules: AriDeck runs on your own network and the choice is yours. If the admin password is empty, AriDeck still starts and logs how to add one. *(Sign-in arrives in v0.1; today the scaffold only reads these settings.)*
+On first start AriDeck creates one admin, named `admin` unless `ARIDECK_ADMIN_USER` says otherwise, with the password from `ARIDECK_ADMIN_PASSWORD`, and asks for a new password at first sign-in. After that the `.env` value is ignored, and every other user is managed in the web UI. Set `users.enabled: false` in the config file to keep that admin as the only account. There are no password rules: AriDeck runs on your own network and the choice is yours. If the admin password is empty, AriDeck still starts and logs how to add one. *(Sign-in arrives in v0.1; today the scaffold only reads these settings.)*
 
-### Settings
-
-Settings come from, highest priority first: environment variables (`ARIDECK_*`), a `.env` file in the working directory, and an optional YAML file (`-config arideck.yaml`, see [`arideck.example.yaml`](arideck.example.yaml)). Passwords are only read from the environment or from a file path, never from the YAML, so the YAML can live in Git.
-
-### Asterisk side
+## Asterisk side
 
 Three files to touch (working examples in [`deploy/asterisk/conf`](deploy/asterisk/conf)):
 
@@ -105,6 +106,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 ```
 cmd/arideck/        main: commands (serve, doctor, version), flags
 internal/config/    .env + YAML + ARIDECK_* loading and validation
+internal/secret/    the key that encrypts saved passwords
 internal/ari/       the one ARI connection: connect, reconnect, forward events, call tracing
 internal/events/    event hub: number, buffer, filter, fan out to browsers
 internal/state/     live model of bridges, channels and endpoints

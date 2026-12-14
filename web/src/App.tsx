@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Capabilities } from "./types";
 import { useEventStream } from "./useEventStream";
 
-type Screen = "events" | "conferences" | "phones" | "sounds";
+type Screen = "events" | "conferences" | "phones" | "sounds" | "settings";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>("events");
@@ -24,7 +24,7 @@ export function App() {
       <header>
         <strong>AriDeck</strong>
         <nav>
-          {(["conferences", "phones", "sounds", "events"] as Screen[]).map((s) => (
+          {(["conferences", "phones", "sounds", "events", "settings"] as Screen[]).map((s) => (
             <button key={s} aria-current={screen === s} onClick={() => setScreen(s)}>
               {s[0].toUpperCase() + s.slice(1)}
             </button>
@@ -33,7 +33,22 @@ export function App() {
         <AriBadge caps={caps} />
       </header>
       <main>
-        {screen === "events" ? <EventConsole /> : <ComingSoon screen={screen} />}
+        {caps && !caps.ari.configured && screen !== "settings" && (
+          <p className="notice">
+            No Asterisk server is set yet. An admin sets it on the{" "}
+            <button className="link" onClick={() => setScreen("settings")}>
+              Settings
+            </button>{" "}
+            screen.
+          </p>
+        )}
+        {screen === "events" ? (
+          <EventConsole />
+        ) : screen === "settings" ? (
+          <SettingsPlaceholder caps={caps} />
+        ) : (
+          <ComingSoon screen={screen} />
+        )}
       </main>
     </div>
   );
@@ -42,6 +57,7 @@ export function App() {
 function AriBadge({ caps }: { caps?: Capabilities }) {
   if (!caps) return <span className="badge bad">Service unreachable</span>;
   const { ari } = caps;
+  if (!ari.configured) return <span className="badge bad">No Asterisk server set</span>;
   return ari.connected ? (
     <span className="badge ok">Asterisk {ari.asterisk_version}</span>
   ) : (
@@ -53,6 +69,23 @@ function AriBadge({ caps }: { caps?: Capabilities }) {
 
 function ComingSoon({ screen }: { screen: Screen }) {
   return <p className="muted">The {screen} screen arrives in v0.1.</p>;
+}
+
+// The real Settings screen (admin only, server saved in the database,
+// password write-only and encrypted with the secret key) arrives in v0.1.
+function SettingsPlaceholder({ caps }: { caps?: Capabilities }) {
+  return (
+    <section>
+      <h2>Asterisk server</h2>
+      <p className="muted">
+        {caps?.ari.configured
+          ? "AriDeck is using the server from its config file."
+          : "No server is set."}{" "}
+        Editing the server here arrives in v0.1. Until then, set ari.url and the ARI password in the config file or
+        environment, then restart AriDeck.
+      </p>
+    </section>
+  );
 }
 
 function EventConsole() {

@@ -22,12 +22,17 @@ import (
 
 // Status is a snapshot of the ARI link, safe to show in the UI.
 type Status struct {
+	// Configured is false until an Asterisk server has been set.
+	Configured      bool      `json:"configured"`
 	Connected       bool      `json:"connected"`
 	App             string    `json:"app"`
 	AsteriskVersion string    `json:"asterisk_version,omitempty"`
 	Since           time.Time `json:"since,omitzero"`
 	LastError       string    `json:"last_error,omitempty"`
 }
+
+// ErrNotConfigured means no Asterisk server has been set yet.
+var ErrNotConfigured = errors.New("no Asterisk server set")
 
 // Manager keeps the ARI connection alive and publishes its events.
 type Manager struct {
@@ -55,7 +60,7 @@ func NewManager(cfg config.ARI, hub *events.Hub, log *slog.Logger) *Manager {
 		cfg:    cfg,
 		hub:    hub,
 		log:    log.With("component", "ari"),
-		status: Status{App: cfg.App},
+		status: Status{App: cfg.App, Configured: cfg.Configured()},
 		dial:   native.ConnectWithContext,
 	}
 }
@@ -81,6 +86,9 @@ func (m *Manager) Client() lib.Client {
 // Connect makes one connection attempt and reads the Asterisk version.
 // It is used by "arideck doctor" and by Run.
 func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
+	if !m.cfg.Configured() {
+		return nil, "", ErrNotConfigured
+	}
 	cl, err := m.dial(ctx, &native.Options{
 		Application:  m.cfg.App,
 		URL:          m.cfg.URL,
@@ -105,7 +113,15 @@ func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
 
 // Run connects, forwards events and reconnects until ctx is cancelled.
 // Delays grow from 1s to 30s between failed attempts.
+//
+// With no server set, Run waits idle until ctx is cancelled.
+// TODO(v0.1): the Settings screen hands Run a new server without a restart.
 func (m *Manager) Run(ctx context.Context) error {
+	if !m.cfg.Configured() {
+		m.log.Info("no Asterisk server set; AriDeck runs unconnected until an admin sets one")
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	delay := time.Second
 	for {
 		cl, version, err := m.Connect(ctx)
@@ -124,7 +140,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		delay = time.Second
 		m.mu.Lock()
 		m.client = cl
-		m.status = Status{Connected: true, App: m.cfg.App, AsteriskVersion: version, Since: time.Now().UTC()}
+		m.status = Status{Configured: true, Connected: true, App: m.cfg.App, AsteriskVersion: version, Since: time.Now().UTC()}
 		m.mu.Unlock()
 		m.log.Info("ARI connected", "asterisk", version)
 		m.publishLink("connected")

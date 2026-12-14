@@ -1,7 +1,9 @@
-# AriDeck on its own, pointed at an Asterisk you already run.
-#   cp deploy/.env.example deploy/.env   # set the ARI URL and passwords
+# AriDeck on its own, connecting to an Asterisk you already run.
+#   cp .env.example .env    # in the repo root: set ARIDECK_ADMIN_PASSWORD
 #   docker compose -f deploy/docker-compose.yml up --build
-# AriDeck: http://localhost:8080
+# AriDeck: http://localhost:8080. Sign in and set the Asterisk server on the
+# Settings screen. For an Asterisk on this machine, use
+# http://host.docker.internal:8088/ari as its address.
 #
 # No Asterisk yet? deploy/asterisk/ has an optional Asterisk 24 test server,
 # and deploy/docker-compose.with-asterisk.yml runs both together.
@@ -11,19 +13,19 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+    env_file: ../.env   # the same .env as running the binary
     environment:
       ARIDECK_LISTEN: 0.0.0.0:8080
       ARIDECK_TLS_BEHIND_PROXY: "true" # dev only: plain HTTP on localhost
-      ARIDECK_ARI_URL: ${ARIDECK_ARI_URL:?set ARIDECK_ARI_URL in deploy/.env}
-      ARIDECK_ARI_APP: ${ARIDECK_ARI_APP:-arideck}
-      ARIDECK_ARI_USER: ${ARIDECK_ARI_USER:-arideck}
-      ARIDECK_ARI_PASSWORD: ${ARIDECK_ARI_PASSWORD}
-      ARIDECK_ADMIN_USER: ${ARIDECK_ADMIN_USER:-admin}
-      ARIDECK_ADMIN_PASSWORD: ${ARIDECK_ADMIN_PASSWORD}
+      ARIDECK_DATA_DIR: /data
       ARIDECK_LOG_FORMAT: text
-    # Lets ARIDECK_ARI_URL use host.docker.internal for an Asterisk on this machine.
+    volumes:
+      - arideck-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8080:8080"
     restart: unless-stopped
+
+volumes:
+  arideck-data:

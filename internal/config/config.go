@@ -1,7 +1,11 @@
 // Package config loads AriDeck's settings from a YAML file, then applies
-// ARIDECK_* environment variables on top. Secrets (passwords) are read from
-// the environment or from a file path, never only from the YAML, so the YAML
-// file can be committed safely.
+// ARIDECK_* environment variables on top. Secrets (passwords and the secret
+// key) are read from the environment or from a file path, never from the
+// YAML, so the YAML file can be committed safely.
+//
+// Only one setting is needed to start: the first admin's password. Every
+// other value has a default, and the Asterisk connection may be left empty:
+// AriDeck then runs unconnected until an admin sets the server.
 package config
 
 import (
@@ -11,6 +15,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -20,14 +25,22 @@ import (
 // Config is the full AriDeck configuration.
 type Config struct {
 	Listen string `yaml:"listen"`
-	TLS    TLS    `yaml:"tls"`
-	ARI    ARI    `yaml:"ari"`
-	Admin  Admin  `yaml:"admin"`
-	Users  Users  `yaml:"users"`
-	AMI    AMI    `yaml:"ami"`
-	Events Events `yaml:"events"`
-	Store  Store  `yaml:"store"`
-	Log    Log    `yaml:"log"`
+	// DataDir holds the database and the generated secret key.
+	DataDir string `yaml:"data_dir"`
+	// SecretKey encrypts passwords AriDeck saves, such as the ARI password
+	// entered on the Settings screen. Never read from YAML: use
+	// ARIDECK_SECRET_KEY or SecretKeyFile. If neither is set, AriDeck
+	// generates one in DataDir on first start (see internal/secret).
+	SecretKey     string `yaml:"-"`
+	SecretKeyFile string `yaml:"secret_key_file"`
+	TLS           TLS    `yaml:"tls"`
+	ARI           ARI    `yaml:"ari"`
+	Admin         Admin  `yaml:"admin"`
+	Users         Users  `yaml:"users"`
+	AMI           AMI    `yaml:"ami"`
+	Events        Events `yaml:"events"`
+	Store         Store  `yaml:"store"`
+	Log           Log    `yaml:"log"`
 }
 
 // TLS controls HTTPS. Leave both files empty and set BehindProxy when a
@@ -38,7 +51,8 @@ type TLS struct {
 	BehindProxy bool   `yaml:"behind_proxy"`
 }
 
-// ARI holds the connection to Asterisk's REST Interface.
+// ARI holds the connection to Asterisk's REST Interface. URL may be empty:
+// AriDeck then starts unconnected and an admin sets the server in the UI.
 type ARI struct {
 	URL          string `yaml:"url"`
 	App          string `yaml:"app"`
@@ -80,7 +94,8 @@ type Events struct {
 	HistoryDays int `yaml:"history_days"`
 }
 
-// Store is where users, the audit log and event history live.
+// Store is where users, settings, the audit log and event history live.
+// An empty Path means arideck.db inside DataDir.
 type Store struct {
 	Path string `yaml:"path"`
 }
@@ -94,9 +109,9 @@ type Log struct {
 // Default returns the built-in defaults. They keep the service on localhost.
 func Default() Config {
 	return Config{
-		Listen: "127.0.0.1:8080",
+		Listen:  "127.0.0.1:8080",
+		DataDir: "data",
 		ARI: ARI{
-			URL:          "http://127.0.0.1:8088/ari",
 			App:          "arideck",
 			SubscribeAll: true,
 			User:         "arideck",
@@ -104,7 +119,6 @@ func Default() Config {
 		Admin:  Admin{User: "admin"},
 		Users:  Users{Enabled: true},
 		Events: Events{Buffer: 10000, HistoryDays: 7},
-		Store:  Store{Path: "arideck.db"},
 		Log:    Log{Level: "info", Format: "json"},
 	}
 }
@@ -165,6 +179,9 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	}
 
 	str("ARIDECK_LISTEN", &cfg.Listen)
+	str("ARIDECK_DATA_DIR", &cfg.DataDir)
+	str("ARIDECK_SECRET_KEY", &cfg.SecretKey)
+	str("ARIDECK_SECRET_KEY_FILE", &cfg.SecretKeyFile)
 	str("ARIDECK_TLS_CERT_FILE", &cfg.TLS.CertFile)
 	str("ARIDECK_TLS_KEY_FILE", &cfg.TLS.KeyFile)
 	str("ARIDECK_ARI_URL", &cfg.ARI.URL)
@@ -223,9 +240,14 @@ func (c Config) Validate() error {
 	if c.Listen == "" {
 		errs = append(errs, errors.New("listen must not be empty"))
 	}
-	u, err := url.Parse(c.ARI.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		errs = append(errs, fmt.Errorf("ari.url %q must be an http(s) URL such as http://127.0.0.1:8088/ari", c.ARI.URL))
+	if c.DataDir == "" {
+		errs = append(errs, errors.New("data_dir must not be empty"))
+	}
+	if c.ARI.URL != "" {
+		u, err := url.Parse(c.ARI.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("ari.url %q must be an http(s) URL such as http://127.0.0.1:8088/ari", c.ARI.URL))
+		}
 	}
 	if c.ARI.App == "" {
 		errs = append(errs, errors.New("ari.app must not be empty"))
@@ -240,6 +262,26 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("events.buffer must be at least 1"))
 	}
 	return errors.Join(errs...)
+}
+
+// Configured reports whether an Asterisk server has been set.
+func (a ARI) Configured() bool { return a.URL != "" }
+
+// StorePath is the database file: store.path, or arideck.db in DataDir.
+func (c Config) StorePath() string {
+	if c.Store.Path != "" {
+		return c.Store.Path
+	}
+	return filepath.Join(c.DataDir, "arideck.db")
+}
+
+// SecretKeyPath is where a generated secret key is kept: secret_key_file,
+// or secret.key in DataDir.
+func (c Config) SecretKeyPath() string {
+	if c.SecretKeyFile != "" {
+		return c.SecretKeyFile
+	}
+	return filepath.Join(c.DataDir, "secret.key")
 }
 
 // HasTLS reports whether the service terminates TLS itself.

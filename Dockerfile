@@ -14,9 +14,14 @@ COPY . .
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /arideck ./cmd/arideck
+RUN mkdir -p /data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=go /arideck /arideck
 COPY LICENSE NOTICE /licenses/
+# Database and generated secret key. Mount a volume here to keep them.
+COPY --from=go --chown=65532:65532 /data /data
+ENV ARIDECK_DATA_DIR=/data
+VOLUME /data
 EXPOSE 8080
 ENTRYPOINT ["/arideck"]

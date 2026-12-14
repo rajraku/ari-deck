@@ -10,6 +10,7 @@ export interface Envelope {
 }
 
 export interface AriStatus {
+  configured: boolean;
   connected: boolean;
   app: string;
   asterisk_version?: string;

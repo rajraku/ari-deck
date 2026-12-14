@@ -33,26 +33,26 @@ lint: ## golangci-lint (install: https://golangci-lint.run)
 run: build ## Run locally with .env and an optional arideck.yaml
 	./bin/arideck
 
-up: ## Start AriDeck alone in Docker, using your Asterisk (needs deploy/.env)
+up: ## Start AriDeck alone in Docker, set Asterisk in the UI (needs .env)
 	$(COMPOSE) up --build -d
 
 down: ## Stop AriDeck in Docker
 	$(COMPOSE) down
 
-pbx-up: ## Start the optional Asterisk 24 test server (needs deploy/asterisk/.env)
+pbx-up: ## Start the optional Asterisk 24 test server (needs deploy/.env)
 	$(COMPOSE_PBX) up --build -d --wait
 
 pbx-down: ## Stop the Asterisk test server
 	$(COMPOSE_PBX) down
 
-dev-up: ## Start AriDeck and the Asterisk test server together (needs both .env files)
+dev-up: ## Start AriDeck and the Asterisk test server together (needs .env and deploy/.env)
 	$(COMPOSE_BOTH) up --build -d
 
 dev-down: ## Stop AriDeck and the Asterisk test server
 	$(COMPOSE_BOTH) down
 
 integration: ## Integration tests against the Asterisk test server (make pbx-up first)
-	set -a; . deploy/asterisk/.env; set +a; \
+	set -a; . deploy/.env; set +a; \
 	ARIDECK_ARI_URL=http://127.0.0.1:8088/ari ARIDECK_ARI_PASSWORD=$$ARI_PASSWORD \
 	go test -tags integration -count=1 -v ./test/integration/...
 
