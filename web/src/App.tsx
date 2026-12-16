@@ -6,10 +6,10 @@ import { Sounds } from "./Sounds";
 import type { Capabilities } from "./types";
 import { useEventStream } from "./useEventStream";
 
-type Screen = "events" | "conferences" | "phones" | "sounds" | "settings";
+type Screen = "conferences" | "phones" | "sounds" | "settings";
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>("events");
+  const [screen, setScreen] = useState<Screen>("conferences");
   const [caps, setCaps] = useState<Capabilities>();
 
   const load = useCallback(
@@ -33,7 +33,7 @@ export function App() {
       <header>
         <strong>AriDeck</strong>
         <nav>
-          {(["conferences", "phones", "sounds", "events", "settings"] as Screen[]).map((s) => (
+          {(["conferences", "phones", "sounds", "settings"] as Screen[]).map((s) => (
             <button key={s} aria-current={screen === s} onClick={() => setScreen(s)}>
               {s[0].toUpperCase() + s.slice(1)}
             </button>
@@ -51,9 +51,7 @@ export function App() {
             screen.
           </p>
         )}
-        {screen === "events" ? (
-          <EventConsole />
-        ) : screen === "settings" ? (
+        {screen === "settings" ? (
           <Settings status={caps?.ari} onSaved={() => void load()} />
         ) : screen === "phones" ? (
           <Phones />
@@ -63,6 +61,7 @@ export function App() {
           <Conferences />
         )}
       </main>
+      <EventConsole />
     </div>
   );
 }
@@ -80,6 +79,7 @@ function AriBadge({ caps }: { caps?: Capabilities }) {
   );
 }
 
+/** The live event feed, on screen whichever page is open. */
 function EventConsole() {
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState("");
@@ -90,42 +90,45 @@ function EventConsole() {
   );
 
   return (
-    <section>
+    <aside className="events" aria-label="Events">
       <div className="toolbar">
+        <h2>Events</h2>
         <span className={connected ? "dot ok" : "dot bad"} aria-label={connected ? "live" : "offline"} />
-        <input placeholder="Filter by type" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input aria-label="Filter events by type" placeholder="Filter by type" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <button onClick={() => setPaused((p) => !p)}>{paused ? "Resume" : "Pause"}</button>
         <button onClick={clear}>Clear</button>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Time</th>
-            <th>Type</th>
-            <th>Data</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown
-            .slice()
-            .reverse()
-            .map((e) => (
-              <tr key={`${e.seq}-${e.type}`}>
-                <td>{e.seq}</td>
-                <td>{new Date(e.time).toLocaleTimeString()}</td>
-                <td>{e.type}</td>
-                <td>
-                  <details>
-                    <summary>JSON</summary>
-                    <pre>{JSON.stringify(e.data, null, 2)}</pre>
-                  </details>
-                </td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
-      {shown.length === 0 && <p className="muted">Waiting for events…</p>}
-    </section>
+      <div className="feed">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Data</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown
+              .slice()
+              .reverse()
+              .map((e) => (
+                <tr key={`${e.seq}-${e.type}`}>
+                  <td>{e.seq}</td>
+                  <td>{new Date(e.time).toLocaleTimeString()}</td>
+                  <td>{e.type}</td>
+                  <td>
+                    <details>
+                      <summary>JSON</summary>
+                      <pre>{JSON.stringify(e.data, null, 2)}</pre>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+        {shown.length === 0 && <p className="muted">Waiting for events…</p>}
+      </div>
+    </aside>
   );
 }
