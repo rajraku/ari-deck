@@ -47,6 +47,7 @@ func (f *fakeAsterisk) Endpoints(context.Context) ([]ari.Endpoint, error) {
 		{Technology: "PJSIP", Resource: "2001", State: "online", ChannelIDs: []string{"c"}},
 		{Technology: "PJSIP", Resource: "999"},
 		{Technology: "PJSIP", Resource: "1002", State: "offline"},
+		{Technology: "PJSIP", Resource: "2003", State: "online"},
 	}, nil
 }
 
@@ -75,6 +76,14 @@ func (f *fakeAsterisk) AddChannel(_ context.Context, bridge, channel string) err
 
 func (f *fakeAsterisk) Answer(_ context.Context, channel string) error {
 	f.log("answer", channel)
+	return nil
+}
+
+func (f *fakeAsterisk) CallIntoApp(_ context.Context, endpoint, id, args, _ string, _ time.Duration) error {
+	f.log("call", endpoint, id, args)
+	if endpoint == "PJSIP/2003" {
+		return &ari.RESTError{Status: 409, Message: "in use"}
+	}
 	return nil
 }
 
@@ -114,6 +123,7 @@ func TestPhonesAndSoundsAreSorted(t *testing.T) {
 		{Number: "999", Technology: "PJSIP", State: "unknown"},
 		{Number: "1002", Technology: "PJSIP", State: "offline"},
 		{Number: "2001", Technology: "PJSIP", State: "online", Calls: 1},
+		{Number: "2003", Technology: "PJSIP", State: "online"},
 	}
 	if err != nil || !slices.Equal(phones, want) {
 		t.Fatalf("Phones = %+v, %v", phones, err)
@@ -214,4 +224,49 @@ func TestCallersJoinTheirConference(t *testing.T) {
 	next("answer c2", "create arideck-conf-sales", "add arideck-conf-sales c2")
 	start(`{"args":["conf","bad name"],"channel":{"id":"c3","state":"Up"}}`)
 	next("hangup c3")
+}
+
+func TestInvite(t *testing.T) {
+	ctx := context.Background()
+	f := newFake()
+	c := NewCalls(f, events.NewHub(1, 1), nil)
+	if _, err := c.Invite(ctx, "sales", []string{"PJSIP/2001"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no conference: %v", err)
+	}
+	f.bridges = []ari.Bridge{{ID: "arideck-conf-sales", ChannelIDs: []string{"arideck-invite.sales.PJSIP.2002"}}}
+	var bad InputError
+	if _, err := c.Invite(ctx, "sales", nil); !errors.As(err, &bad) {
+		t.Fatalf("no phones: %v", err)
+	}
+
+	got, err := c.Invite(ctx, "sales", []string{"PJSIP/2001", "PJSIP/1002", "PJSIP/2003", "Local/8000@x", "PJSIP/2001"})
+	if err != nil || !slices.Equal(got.Ringing, []string{"PJSIP/2001"}) || len(got.Failed) != 3 {
+		t.Fatalf("Invite = %+v, %v", got, err)
+	}
+	// Only known, online phones are called, and each one once.
+	expect(t, f, "call PJSIP/2001 arideck-invite.sales.PJSIP.2001 invite,sales",
+		"call PJSIP/2003 arideck-invite.sales.PJSIP.2003 invite,sales")
+
+	f.channels = []ari.Channel{
+		{ID: "arideck-invite.sales.PJSIP.2001"},
+		{ID: "arideck-invite.sales.PJSIP.2002"},
+		{ID: "arideck-invite.sales-east.PJSIP.2004"}, // another conference's
+	}
+	f.channels[1].Caller.Number = "sales"
+	list, err := c.Conferences(ctx)
+	if err != nil || !slices.Equal(list[0].Ringing, []string{"2001"}) || list[0].Participants[0].Number != "2002" {
+		t.Fatalf("Conferences = %+v, %v", list, err)
+	}
+	if err := c.EndConference(ctx, "sales"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, f, "hangup arideck-invite.sales.PJSIP.2002", "hangup arideck-invite.sales.PJSIP.2001", "delete arideck-conf-sales")
+
+	// Answered in time, and answered after the conference ended.
+	answered := events.Envelope{Data: json.RawMessage(`{"args":["invite","sales"],"channel":{"id":"c9","state":"Up"}}`)}
+	c.onStasisStart(ctx, answered)
+	expect(t, f, "add arideck-conf-sales c9")
+	f.bridges = nil
+	c.onStasisStart(ctx, answered)
+	expect(t, f, "hangup c9")
 }

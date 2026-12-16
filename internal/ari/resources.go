@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // This file calls ARI's REST API directly for the lists and actions the web
@@ -118,6 +119,21 @@ func (m *Manager) AddChannel(ctx context.Context, bridgeID, channelID string) er
 // Answer answers a channel.
 func (m *Manager) Answer(ctx context.Context, channelID string) error {
 	return m.call(ctx, http.MethodPost, "/channels/"+url.PathEscape(channelID)+"/answer", nil, nil)
+}
+
+// CallIntoApp rings an endpoint, such as PJSIP/2001. If it answers, the call
+// enters AriDeck's Stasis app with args. channelID names the new channel;
+// ARI refuses one that is in use.
+func (m *Manager) CallIntoApp(ctx context.Context, endpoint, channelID, args, callerID string, ringFor time.Duration) error {
+	body := map[string]any{
+		"endpoint":  endpoint,
+		"channelId": channelID,
+		"app":       m.Status().App,
+		"appArgs":   args,
+		"callerId":  callerID,
+		"timeout":   int(ringFor.Seconds()),
+	}
+	return m.call(ctx, http.MethodPost, "/channels", body, nil)
 }
 
 // Hangup ends a channel.

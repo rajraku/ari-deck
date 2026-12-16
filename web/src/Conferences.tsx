@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, message, usePolled } from "./api";
+import { InvitePhones } from "./InvitePhones";
 import type { Conference, Sound } from "./types";
 
 /** Create and end conferences, and play sounds to the people in them. */
@@ -66,6 +67,7 @@ export function Conferences() {
 
 function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => Promise<unknown>) => Promise<boolean> }) {
   const [sound, setSound] = useState("");
+  const [inviting, setInviting] = useState(false);
   const path = `/conferences/${encodeURIComponent(conf.name)}`;
   const callers = conf.participants.length;
 
@@ -83,6 +85,9 @@ function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => P
     <article className="card">
       <div className="toolbar">
         <h3>{conf.name}</h3>
+        <button aria-expanded={inviting} onClick={() => setInviting((v) => !v)}>
+          Invite phones
+        </button>
         <button onClick={end}>End conference</button>
       </div>
       {callers === 0 ? (
@@ -94,6 +99,8 @@ function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => P
           ))}
         </ul>
       )}
+      {conf.ringing.length > 0 && <p role="status">Ringing {conf.ringing.join(", ")}…</p>}
+      {inviting && <InvitePhones conf={conf} run={run} onDone={() => setInviting(false)} />}
       {conf.playing ? (
         <div className="toolbar">
           <span>Playing {conf.playing}</span>

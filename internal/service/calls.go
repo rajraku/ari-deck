@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rajraku/ari-deck/internal/ari"
 	"github.com/rajraku/ari-deck/internal/events"
@@ -22,6 +23,7 @@ type Asterisk interface {
 	DeleteBridge(ctx context.Context, id string) error
 	AddChannel(ctx context.Context, bridgeID, channelID string) error
 	Answer(ctx context.Context, channelID string) error
+	CallIntoApp(ctx context.Context, endpoint, channelID, args, callerID string, ringFor time.Duration) error
 	Hangup(ctx context.Context, channelID string) error
 	PlayOnBridge(ctx context.Context, bridgeID, playbackID, sound string) error
 	Playback(ctx context.Context, id string) (ari.Playback, error)

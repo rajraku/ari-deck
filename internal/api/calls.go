@@ -18,6 +18,7 @@ type Calls interface {
 	Conferences(ctx context.Context) ([]service.Conference, error)
 	CreateConference(ctx context.Context, name string) (string, error)
 	EndConference(ctx context.Context, name string) error
+	Invite(ctx context.Context, name string, phones []string) (service.Invited, error)
 	Play(ctx context.Context, name, sound string) error
 	StopPlaying(ctx context.Context, name string) error
 }
@@ -48,6 +49,16 @@ func (s *Server) callRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("DELETE /api/v1/conferences/{name}", func(w http.ResponseWriter, r *http.Request) {
 		s.answer(w, http.StatusNoContent, nil, s.Calls.EndConference(r.Context(), r.PathValue("name")))
+	})
+	mux.HandleFunc("POST /api/v1/conferences/{name}/invitations", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Phones []string `json:"phones"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		out, err := s.Calls.Invite(r.Context(), r.PathValue("name"), in.Phones)
+		s.answer(w, http.StatusOK, map[string]any{"ringing": out.Ringing, "failed": out.Failed}, err)
 	})
 	mux.HandleFunc("POST /api/v1/conferences/{name}/playback", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

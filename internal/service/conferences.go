@@ -28,6 +28,8 @@ var conferenceName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 type Conference struct {
 	Name         string        `json:"name"`
 	Participants []Participant `json:"participants"`
+	// Ringing holds the numbers of invited phones that haven't answered.
+	Ringing []string `json:"ringing"`
 	// Playing is the sound being played, or empty.
 	Playing string `json:"playing,omitempty"`
 }
@@ -71,12 +73,15 @@ func (c *Calls) Conferences(ctx context.Context) ([]Conference, error) {
 		if !ours {
 			continue
 		}
-		conf := Conference{Name: name, Participants: []Participant{}}
+		conf := Conference{Name: name, Participants: []Participant{}, Ringing: ringing(name, b, channels)}
 		for _, id := range b.ChannelIDs {
 			if ch, live := byID[id]; live {
-				conf.Participants = append(conf.Participants, Participant{
-					ID: id, Number: ch.Caller.Number, Name: ch.Caller.Name, Channel: ch.Name,
-				})
+				p := Participant{ID: id, Number: ch.Caller.Number, Name: ch.Caller.Name, Channel: ch.Name}
+				if _, number, ok := parseInviteID(id); ok {
+					// The caller ID of a call AriDeck made is the conference's.
+					p.Number, p.Name = number, ""
+				}
+				conf.Participants = append(conf.Participants, p)
 			}
 		}
 		pb, err := c.ast.Playback(ctx, playbackPrefix+name)
@@ -122,15 +127,26 @@ func (c *Calls) CreateConference(ctx context.Context, name string) (string, erro
 	return name, c.ast.CreateBridge(ctx, bridgePrefix+name, name)
 }
 
-// EndConference hangs up everyone in the conference and removes it.
+// EndConference hangs up everyone in the conference, stops ringing invited
+// phones and removes it.
 func (c *Calls) EndConference(ctx context.Context, name string) error {
-	_, b, err := c.find(ctx, name)
+	name, b, err := c.find(ctx, name)
+	if err != nil {
+		return err
+	}
+	channels, err := c.ast.Channels(ctx)
 	if err != nil {
 		return err
 	}
 	// ARI leaves the callers on the line when a bridge goes, so hang up first.
+	ids := slices.Clone(b.ChannelIDs)
+	for _, ch := range channels {
+		if conf, _, ok := parseInviteID(ch.ID); ok && conf == name && !slices.Contains(ids, ch.ID) {
+			ids = append(ids, ch.ID)
+		}
+	}
 	var errs []error
-	for _, id := range b.ChannelIDs {
+	for _, id := range ids {
 		if err := c.ast.Hangup(ctx, id); err != nil && !ari.IsNotFound(err) {
 			errs = append(errs, err)
 		}
@@ -178,7 +194,7 @@ func (c *Calls) StopPlaying(ctx context.Context, name string) error {
 
 // Run puts callers into conferences until ctx ends. The dialplan sends a
 // call with Stasis(arideck,conf,<name>); the conference is created if it
-// doesn't exist yet.
+// doesn't exist yet. Invited phones that answer arrive here too.
 func (c *Calls) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		sub := c.hub.Subscribe(events.Filter{Types: map[string]bool{"StasisStart": true}})
@@ -213,13 +229,13 @@ func (c *Calls) onStasisStart(ctx context.Context, e events.Envelope) {
 		c.log.Warn("cannot read StasisStart", "err", err)
 		return
 	}
-	if len(start.Args) < 2 || start.Args[0] != "conf" {
+	if len(start.Args) < 2 || (start.Args[0] != "conf" && start.Args[0] != inviteArg) {
 		return // not a conference call
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ch := start.Channel
-	if err := c.joinConference(ctx, ch, start.Args[1]); err != nil {
+	if err := c.joinConference(ctx, ch, start.Args[1], start.Args[0] == inviteArg); err != nil {
 		// Don't leave the caller in silence.
 		c.log.Warn("caller could not join; hanging up", "conference", start.Args[1], "channel", ch.Name, "err", err)
 		if err := c.ast.Hangup(ctx, ch.ID); err != nil && !ari.IsNotFound(err) {
@@ -230,10 +246,17 @@ func (c *Calls) onStasisStart(ctx context.Context, e events.Envelope) {
 	c.log.Info("caller joined", "conference", start.Args[1], "channel", ch.Name)
 }
 
-func (c *Calls) joinConference(ctx context.Context, ch ari.Channel, name string) error {
+func (c *Calls) joinConference(ctx context.Context, ch ari.Channel, name string, invited bool) error {
 	name, err := cleanName(name)
 	if err != nil {
 		return err
+	}
+	if invited {
+		// Answering after the conference ended must not start it again.
+		if _, _, err := c.find(ctx, name); err != nil {
+			return err
+		}
+		return c.ast.AddChannel(ctx, bridgePrefix+name, ch.ID)
 	}
 	if ch.State != "Up" {
 		if err := c.ast.Answer(ctx, ch.ID); err != nil {

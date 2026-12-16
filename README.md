@@ -86,7 +86,7 @@ password = <your ARI password>
 
 **`extensions.conf`**: how calls reach AriDeck. ARI can only put a call into a conference when the call is inside AriDeck's Stasis app. There are two ways in:
 
-- **AriDeck calls the phone.** Nothing to configure: AriDeck originates the call into its own app.
+- **AriDeck calls the phone.** Nothing to configure: choose **Invite phones** in a conference, and each phone that answers joins it.
 - **The phone dials in.** Send a number to the app; the arguments name the conference, which AriDeck creates if it isn't running yet:
 
 ```ini

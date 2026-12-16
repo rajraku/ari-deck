@@ -46,6 +46,13 @@ export interface Sound {
 export interface Conference {
   name: string;
   participants: { id: string; number?: string; name?: string; channel: string }[];
+  /** Numbers of invited phones that haven't answered yet. */
+  ringing: string[];
   /** The sound being played, if any. */
   playing?: string;
+}
+
+export interface Invited {
+  ringing: string[];
+  failed: { phone: string; reason: string }[];
 }
