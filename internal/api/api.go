@@ -33,6 +33,10 @@ type Server struct {
 	ARI StatusSource
 	UI  fs.FS // built frontend; may hold no index.html in dev builds
 	Log *slog.Logger
+	// Settings adds the settings routes; nil leaves them out.
+	Settings ARISettings
+	// Calls adds the phone, sound and conference routes; nil leaves them out.
+	Calls Calls
 }
 
 // Handler returns the full HTTP handler.
@@ -45,6 +49,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/system/capabilities", s.capabilities)
 	mux.HandleFunc("GET /api/v1/events", s.listEvents)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)
+	if s.Settings != nil {
+		mux.HandleFunc("GET /api/v1/settings/ari", s.getARISettings)
+		mux.HandleFunc("PUT /api/v1/settings/ari", s.putARISettings)
+	}
+	if s.Calls != nil {
+		s.callRoutes(mux)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "Not found", "no such API route")
 	})

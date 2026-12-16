@@ -22,3 +22,30 @@ export interface Capabilities {
   version: string;
   ari: AriStatus;
 }
+
+/** The Asterisk server as the service shows it: never the password itself. */
+export interface AriServer {
+  url: string;
+  user: string;
+  password_set: boolean;
+  from_config: boolean;
+}
+
+export interface Phone {
+  number: string;
+  technology: string;
+  state: string;
+  calls: number;
+}
+
+export interface Sound {
+  id: string;
+  text?: string;
+}
+
+export interface Conference {
+  name: string;
+  participants: { id: string; number?: string; name?: string; channel: string }[];
+  /** The sound being played, if any. */
+  playing?: string;
+}

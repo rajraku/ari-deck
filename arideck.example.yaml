@@ -13,8 +13,8 @@ tls:
   key_file: ""
   behind_proxy: false           # true when a reverse proxy terminates TLS
 
-# The Asterisk server. Leave url empty to set it on the Settings screen
-# (arrives in v0.1); AriDeck runs unconnected until then.
+# The Asterisk server. Leave url empty to set it on the Settings screen;
+# AriDeck runs unconnected until then. A url set here takes priority.
 ari:
   url: ""                       # e.g. http://127.0.0.1:8088/ari
   app: arideck                  # Stasis app name

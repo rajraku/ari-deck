@@ -24,3 +24,12 @@ pre { margin: 0.3rem 0 0; max-width: 60vw; overflow: auto; }
 .muted { opacity: 0.7; }
 .notice { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 4px; }
 button.link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; }
+.settings { max-width: 32rem; }
+.settings fieldset { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.settings label { display: grid; gap: 0.25rem; margin-top: 0.5rem; }
+.settings input { font: inherit; padding: 0.4rem 0.5rem; }
+.settings button { justify-self: start; margin-top: 0.5rem; }
+.dot.off { background: var(--line); }
+.card { max-width: 40rem; margin-bottom: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.card h3 { flex: 1; margin: 0; }
+.card .toolbar:last-child { margin-bottom: 0; }

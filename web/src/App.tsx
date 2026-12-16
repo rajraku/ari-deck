@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Conferences } from "./Conferences";
+import { Phones } from "./Phones";
+import { Settings } from "./Settings";
+import { Sounds } from "./Sounds";
 import type { Capabilities } from "./types";
 import { useEventStream } from "./useEventStream";
 
@@ -8,16 +12,21 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("events");
   const [caps, setCaps] = useState<Capabilities>();
 
-  useEffect(() => {
-    const load = () =>
+  const load = useCallback(
+    () =>
       fetch("/api/v1/system/capabilities")
         .then((r) => r.json() as Promise<Capabilities>)
         .then(setCaps)
-        .catch(() => setCaps(undefined));
-    load();
-    const id = setInterval(load, 5000);
+        .catch(() => setCaps(undefined)),
+    [],
+  );
+  // Check more often while a new server is connecting.
+  const connecting = !!caps?.ari.configured && !caps.ari.connected;
+  useEffect(() => {
+    void load();
+    const id = setInterval(() => void load(), connecting ? 1000 : 5000);
     return () => clearInterval(id);
-  }, []);
+  }, [load, connecting]);
 
   return (
     <div className="app">
@@ -35,7 +44,7 @@ export function App() {
       <main>
         {caps && !caps.ari.configured && screen !== "settings" && (
           <p className="notice">
-            No Asterisk server is set yet. An admin sets it on the{" "}
+            No Asterisk server is set yet. Set it on the{" "}
             <button className="link" onClick={() => setScreen("settings")}>
               Settings
             </button>{" "}
@@ -45,9 +54,13 @@ export function App() {
         {screen === "events" ? (
           <EventConsole />
         ) : screen === "settings" ? (
-          <SettingsPlaceholder caps={caps} />
+          <Settings status={caps?.ari} onSaved={() => void load()} />
+        ) : screen === "phones" ? (
+          <Phones />
+        ) : screen === "sounds" ? (
+          <Sounds />
         ) : (
-          <ComingSoon screen={screen} />
+          <Conferences />
         )}
       </main>
     </div>
@@ -64,27 +77,6 @@ function AriBadge({ caps }: { caps?: Capabilities }) {
     <span className="badge bad" title={ari.last_error}>
       ARI disconnected
     </span>
-  );
-}
-
-function ComingSoon({ screen }: { screen: Screen }) {
-  return <p className="muted">The {screen} screen arrives in v0.1.</p>;
-}
-
-// The real Settings screen (admin only, server saved in the database,
-// password write-only and encrypted with the secret key) arrives in v0.1.
-function SettingsPlaceholder({ caps }: { caps?: Capabilities }) {
-  return (
-    <section>
-      <h2>Asterisk server</h2>
-      <p className="muted">
-        {caps?.ari.configured
-          ? "AriDeck is using the server from its config file."
-          : "No server is set."}{" "}
-        Editing the server here arrives in v0.1. Until then, set ari.url and the ARI password in the config file or
-        environment, then restart AriDeck.
-      </p>
-    </section>
   );
 }
 

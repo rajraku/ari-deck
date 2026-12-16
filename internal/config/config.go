@@ -275,6 +275,10 @@ func (c Config) StorePath() string {
 	return filepath.Join(c.DataDir, "arideck.db")
 }
 
+// SettingsPath is where settings saved in the UI are kept, in DataDir. They
+// move into the database when it arrives.
+func (c Config) SettingsPath() string { return filepath.Join(c.DataDir, "settings.json") }
+
 // SecretKeyPath is where a generated secret key is kept: secret_key_file,
 // or secret.key in DataDir.
 func (c Config) SecretKeyPath() string {
