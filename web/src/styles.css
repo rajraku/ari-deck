@@ -10,13 +10,20 @@ header { display: flex; gap: 1rem; align-items: center; padding: 0.75rem 1rem; b
 nav { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1; }
 nav button[aria-current="true"] { font-weight: 600; text-decoration: underline; }
 button { font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; }
-.app { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(22rem, 34%); height: 100vh; height: 100dvh; }
+.app { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(22rem, 40%); height: 100vh; height: 100dvh; }
 header { grid-column: 1 / -1; flex-wrap: wrap; }
 main { padding: 1rem; overflow: auto; }
 .events { display: flex; flex-direction: column; min-height: 0; padding: 1rem 1rem 0; border-left: 1px solid var(--line); }
 .events h2 { margin: 0; font-size: 1.1rem; }
 .events input { flex: 1; min-width: 0; }
-.feed { flex: 1; overflow: auto; }
+.feed { flex: 1; overflow: auto; font-size: 0.85rem; }
+.row { --kind: light-dark(#1a7f37, #4ac26b); padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); border-left: 4px solid var(--kind); }
+.row.action { --kind: light-dark(#8250df, #c297ff); }
+.row.ari-go { --kind: light-dark(#0969da, #6cb6ff); }
+.row.http { --kind: light-dark(#b35900, #f0883e); }
+.row summary { display: grid; grid-template-columns: 5.5rem 3.5rem minmax(0, 1fr); gap: 0.5rem; cursor: pointer; overflow-wrap: anywhere; }
+.tag { color: var(--kind); font-weight: 600; }
+.failed { color: light-dark(#cf222e, #ff8182); }
 @media (max-width: 900px) {
   .app { grid-template: auto minmax(0, 1fr) minmax(0, 38%) / minmax(0, 1fr); }
   .events { border-left: 0; border-top: 1px solid var(--line); }
@@ -42,6 +49,7 @@ button.link { padding: 0; border: 0; background: none; color: inherit; text-deco
 .dot.off { background: var(--line); }
 .card { max-width: 40rem; margin-bottom: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; }
 .card h3 { flex: 1; margin: 0; }
+.queue { margin: 0 0 0.5rem; padding-left: 1.5rem; }
 .card .toolbar:last-child { margin-bottom: 0; }
 .invite { margin: 0 0 0.75rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: 4px; }
 .invite ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.25rem; max-height: 14rem; margin: 0 0 0.75rem; padding: 0; overflow: auto; list-style: none; }

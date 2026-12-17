@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/rajraku/ari-deck/internal/events"
@@ -19,13 +20,16 @@ func TestRESTCalls(t *testing.T) {
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
-		got = r.Method + " " + r.URL.EscapedPath() + " " + string(b)
+		got = r.Method + " " + r.URL.EscapedPath() + " " + strings.TrimSpace(string(b))
 		switch r.URL.Path {
 		case "/ari/endpoints":
 			_, _ = w.Write([]byte(`[{"technology":"PJSIP","resource":"2001","state":"online","channel_ids":["c1"]}]`))
 		case "/ari/playbacks/gone":
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"message":"Playback not found"}`))
+		case "/ari/bridges/a/b/play/p":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"p"}`))
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
@@ -48,10 +52,10 @@ func TestRESTCalls(t *testing.T) {
 	if _, err := m.Playback(ctx, "gone"); !IsNotFound(err) {
 		t.Fatalf("Playback = %v", err)
 	}
-	if err := m.PlayOnBridge(ctx, "a/b", "p", "digits/1"); err != nil {
+	if err := m.PlayOnBridge(ctx, "a/b", "p", []string{"digits/1", "beep"}); err != nil {
 		t.Fatal(err)
 	}
-	if want := `POST /ari/bridges/a%2Fb/play/p {"media":["sound:digits/1"]}`; got != want {
+	if want := `POST /ari/bridges/a%2Fb/play/p {"media":["sound:digits/1","sound:beep"]}`; got != want {
 		t.Fatalf("sent %q, want %q", got, want)
 	}
 }

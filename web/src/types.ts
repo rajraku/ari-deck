@@ -48,11 +48,21 @@ export interface Conference {
   participants: { id: string; number?: string; name?: string; channel: string }[];
   /** Numbers of invited phones that haven't answered yet. */
   ringing: string[];
-  /** The sound being played, if any. */
+  /** The sound being played right now, if any. */
   playing?: string;
 }
 
 export interface Invited {
   ringing: string[];
   failed: { phone: string; reason: string }[];
+}
+
+/** Data of the arideck.action, arideck.ari-go and arideck.http events. */
+export interface CallData {
+  trace_id: string;
+  call: string;
+  status?: number;
+  error?: string;
+  start: string;
+  duration_ms: number;
 }

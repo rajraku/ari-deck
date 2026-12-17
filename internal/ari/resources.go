@@ -11,11 +11,18 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	lib "github.com/CyCoreSystems/ari/v6"
+	"github.com/CyCoreSystems/ari/v6/client/native"
+
+	"github.com/rajraku/ari-deck/internal/trace"
 )
 
-// This file calls ARI's REST API directly for the lists and actions the web
-// UI needs. The library returns only names from its list calls, so showing
-// every phone's state would take one request per phone.
+// This file has the ARI calls the web UI needs. Actions go through the
+// library. Lists call ARI's REST API directly: the library returns only names
+// from its list calls, so showing every phone's state would take one request
+// per phone. Both kinds show up in the
+// event feed.
 
 // ErrNotConnected means there is no live ARI connection to send a call to.
 var ErrNotConnected = errors.New("not connected to Asterisk")
@@ -77,129 +84,208 @@ type Playback struct {
 
 // Endpoints lists every endpoint with its state.
 func (m *Manager) Endpoints(ctx context.Context) (out []Endpoint, err error) {
-	err = m.call(ctx, http.MethodGet, "/endpoints", nil, &out)
+	err = m.get(ctx, "/endpoints", &out)
 	return out, err
 }
 
 // Sounds lists every sound Asterisk has indexed.
 func (m *Manager) Sounds(ctx context.Context) (out []Sound, err error) {
-	err = m.call(ctx, http.MethodGet, "/sounds", nil, &out)
+	err = m.get(ctx, "/sounds", &out)
 	return out, err
 }
 
 // Bridges lists every bridge, including ones AriDeck didn't create.
 func (m *Manager) Bridges(ctx context.Context) (out []Bridge, err error) {
-	err = m.call(ctx, http.MethodGet, "/bridges", nil, &out)
+	err = m.get(ctx, "/bridges", &out)
 	return out, err
 }
 
 // Channels lists every live channel.
 func (m *Manager) Channels(ctx context.Context) (out []Channel, err error) {
-	err = m.call(ctx, http.MethodGet, "/channels", nil, &out)
+	err = m.get(ctx, "/channels", &out)
 	return out, err
 }
 
 // CreateBridge creates a mixing bridge. If id exists already, ARI keeps it.
 func (m *Manager) CreateBridge(ctx context.Context, id, name string) error {
-	body := map[string]string{"type": "mixing", "name": name}
-	return m.call(ctx, http.MethodPost, "/bridges/"+url.PathEscape(id), body, nil)
+	return m.lib(ctx, fmt.Sprintf("Bridge().Create(bridge:%s, %q, %q)", id, "mixing", name), func(cl lib.Client) error {
+		_, err := cl.Bridge().Create(key(lib.BridgeKey, id), "mixing", name)
+		return err
+	})
 }
 
 // DeleteBridge removes a bridge. Its channels are not hung up.
 func (m *Manager) DeleteBridge(ctx context.Context, id string) error {
-	return m.call(ctx, http.MethodDelete, "/bridges/"+url.PathEscape(id), nil, nil)
+	return m.lib(ctx, fmt.Sprintf("Bridge().Delete(bridge:%s)", id), func(cl lib.Client) error {
+		return cl.Bridge().Delete(key(lib.BridgeKey, id))
+	})
 }
 
 // AddChannel puts a channel into a bridge.
 func (m *Manager) AddChannel(ctx context.Context, bridgeID, channelID string) error {
-	body := map[string]string{"channel": channelID}
-	return m.call(ctx, http.MethodPost, "/bridges/"+url.PathEscape(bridgeID)+"/addChannel", body, nil)
+	return m.lib(ctx, fmt.Sprintf("Bridge().AddChannel(bridge:%s, %q)", bridgeID, channelID), func(cl lib.Client) error {
+		return cl.Bridge().AddChannel(key(lib.BridgeKey, bridgeID), channelID)
+	})
 }
 
 // Answer answers a channel.
 func (m *Manager) Answer(ctx context.Context, channelID string) error {
-	return m.call(ctx, http.MethodPost, "/channels/"+url.PathEscape(channelID)+"/answer", nil, nil)
+	return m.lib(ctx, fmt.Sprintf("Channel().Answer(channel:%s)", channelID), func(cl lib.Client) error {
+		return cl.Channel().Answer(key(lib.ChannelKey, channelID))
+	})
 }
 
 // CallIntoApp rings an endpoint, such as PJSIP/2001. If it answers, the call
 // enters AriDeck's Stasis app with args. channelID names the new channel;
 // ARI refuses one that is in use.
 func (m *Manager) CallIntoApp(ctx context.Context, endpoint, channelID, args, callerID string, ringFor time.Duration) error {
-	body := map[string]any{
-		"endpoint":  endpoint,
-		"channelId": channelID,
-		"app":       m.Status().App,
-		"appArgs":   args,
-		"callerId":  callerID,
-		"timeout":   int(ringFor.Seconds()),
+	req := lib.OriginateRequest{
+		Endpoint:  endpoint,
+		ChannelID: channelID,
+		App:       m.Status().App,
+		AppArgs:   args,
+		CallerID:  callerID,
+		Timeout:   int(ringFor.Seconds()),
 	}
-	return m.call(ctx, http.MethodPost, "/channels", body, nil)
+	call := fmt.Sprintf("Channel().Originate(nil, {Endpoint: %q, ChannelID: %q, App: %q, AppArgs: %q, CallerID: %q, Timeout: %d})",
+		req.Endpoint, req.ChannelID, req.App, req.AppArgs, req.CallerID, req.Timeout)
+	return m.lib(ctx, call, func(cl lib.Client) error {
+		_, err := cl.Channel().Originate(nil, req)
+		return err
+	})
 }
 
 // Hangup ends a channel.
 func (m *Manager) Hangup(ctx context.Context, channelID string) error {
-	return m.call(ctx, http.MethodDelete, "/channels/"+url.PathEscape(channelID), nil, nil)
+	return m.lib(ctx, fmt.Sprintf("Channel().Hangup(channel:%s, %q)", channelID, "normal"), func(cl lib.Client) error {
+		return cl.Channel().Hangup(key(lib.ChannelKey, channelID), "normal")
+	})
 }
 
-// PlayOnBridge plays a sound to everyone in a bridge.
-func (m *Manager) PlayOnBridge(ctx context.Context, bridgeID, playbackID, sound string) error {
-	body := map[string]any{"media": []string{"sound:" + sound}}
-	return m.call(ctx, http.MethodPost, "/bridges/"+url.PathEscape(bridgeID)+"/play/"+url.PathEscape(playbackID), body, nil)
+// PlayOnBridge plays sounds, one after another, to everyone in a bridge.
+// Stopping the playback stops the whole list.
+func (m *Manager) PlayOnBridge(ctx context.Context, bridgeID, playbackID string, sounds []string) error {
+	media := make([]string, len(sounds))
+	shown := ""
+	for i, s := range sounds {
+		media[i] = "sound:" + s
+		shown += fmt.Sprintf(", %q", media[i])
+	}
+	return m.lib(ctx, fmt.Sprintf("Bridge().Play(bridge:%s, %q%s)", bridgeID, playbackID, shown), func(cl lib.Client) error {
+		_, err := cl.Bridge().Play(key(lib.BridgeKey, bridgeID), url.PathEscape(playbackID), media...)
+		return err
+	})
 }
 
 // Playback returns a playback. It stops existing once the sound ends.
 func (m *Manager) Playback(ctx context.Context, id string) (out Playback, err error) {
-	err = m.call(ctx, http.MethodGet, "/playbacks/"+url.PathEscape(id), nil, &out)
+	err = m.lib(ctx, fmt.Sprintf("Playback().Data(playback:%s)", id), func(cl lib.Client) error {
+		d, err := cl.Playback().Data(key(lib.PlaybackKey, id))
+		if err == nil {
+			out = Playback{ID: d.ID, MediaURI: d.MediaURI, State: d.State}
+		}
+		return err
+	})
 	return out, err
 }
 
 // StopPlayback stops a playback.
 func (m *Manager) StopPlayback(ctx context.Context, id string) error {
-	return m.call(ctx, http.MethodDelete, "/playbacks/"+url.PathEscape(id), nil, nil)
+	return m.lib(ctx, fmt.Sprintf("Playback().Stop(playback:%s)", id), func(cl lib.Client) error {
+		return cl.Playback().Stop(key(lib.PlaybackKey, id))
+	})
 }
 
-// call makes one ARI request on the current server and decodes the answer
-// into out, unless out is nil.
-func (m *Manager) call(ctx context.Context, method, path string, body, out any) error {
+// key names a resource for the library, which puts IDs into URLs unescaped.
+func key(kind, id string) *lib.Key { return lib.NewKey(kind, url.PathEscape(id)) }
+
+const callTimeout = 10 * time.Second
+
+// lib makes one library call on the current server. The event feed shows it
+// as call.
+//
+// The library takes no context, so each call gets a client of its own whose
+// requests carry ctx. That client only builds requests; connections are
+// shared, and the one event WebSocket stays with the manager's client.
+func (m *Manager) lib(ctx context.Context, call string, f func(lib.Client) error) (err error) {
 	m.mu.RLock()
 	cfg, connected := m.cfg, m.status.Connected
 	m.mu.RUnlock()
 	if !connected {
 		return ErrNotConnected
 	}
-	var r io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		r = bytes.NewReader(raw)
+	done := trace.Start(ctx, trace.Library, call)
+	defer func() { done(0, err) }()
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	t := &callTransport{ctx: ctx}
+	err = f(native.New(&native.Options{
+		Application: cfg.App,
+		URL:         strings.TrimRight(cfg.URL, "/"),
+		Username:    cfg.User,
+		Password:    cfg.Password,
+		HTTPClient:  &http.Client{Transport: t},
+	}))
+	if err != nil && t.refused != nil {
+		return t.refused // says more than the library's error
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(cfg.URL, "/")+path, r)
+	return err
+}
+
+// callTransport sends a library call's requests under ctx and keeps ARI's
+// explanation when it refuses one.
+type callTransport struct {
+	ctx     context.Context
+	refused *RESTError
+}
+
+func (t *callTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := (&TracingTransport{}).RoundTrip(req.Clone(t.ctx))
+	if err != nil || res.StatusCode < 300 {
+		return res, err
+	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	_ = res.Body.Close()
+	res.Body = io.NopCloser(bytes.NewReader(raw))
+	t.refused = restError(res.StatusCode, raw)
+	return res, nil
+}
+
+// restError reads ARI's error answer.
+func restError(status int, body []byte) *RESTError {
+	var e struct {
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(body, &e)
+	if e.Message == "" {
+		e.Message = http.StatusText(status)
+	}
+	return &RESTError{Status: status, Message: e.Message}
+}
+
+// get makes one direct GET on the current server and decodes the answer
+// into out.
+func (m *Manager) get(ctx context.Context, path string, out any) error {
+	m.mu.RLock()
+	cfg, connected := m.cfg, m.status.Connected
+	m.mu.RUnlock()
+	if !connected {
+		return ErrNotConnected
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(cfg.URL, "/")+path, nil)
 	if err != nil {
 		return err
 	}
 	req.SetBasicAuth(cfg.User, cfg.Password)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	res, err := m.httpClient().Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		var e struct {
-			Message string `json:"message"`
-		}
-		_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&e)
-		if e.Message == "" {
-			e.Message = http.StatusText(res.StatusCode)
-		}
-		return &RESTError{Status: res.StatusCode, Message: e.Message}
-	}
-	if out == nil {
-		return nil
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		return restError(res.StatusCode, raw)
 	}
 	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
 		return fmt.Errorf("read ARI answer: %w", err)

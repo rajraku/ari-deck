@@ -12,6 +12,7 @@ import (
 
 	"github.com/rajraku/ari-deck/internal/ari"
 	"github.com/rajraku/ari-deck/internal/events"
+	"github.com/rajraku/ari-deck/internal/trace"
 )
 
 // A conference is an ARI bridge whose ID is built from its name. The fixed
@@ -30,7 +31,7 @@ type Conference struct {
 	Participants []Participant `json:"participants"`
 	// Ringing holds the numbers of invited phones that haven't answered.
 	Ringing []string `json:"ringing"`
-	// Playing is the sound being played, or empty.
+	// Playing is the sound being played right now, or empty.
 	Playing string `json:"playing,omitempty"`
 }
 
@@ -157,18 +158,27 @@ func (c *Calls) EndConference(ctx context.Context, name string) error {
 	return errors.Join(errs...)
 }
 
-// Play plays a sound to everyone in the conference.
-func (c *Calls) Play(ctx context.Context, name, sound string) error {
+// maxSounds is the most sounds played in one go.
+const maxSounds = 50
+
+// Play plays sounds, in order, to everyone in the conference. The same sound
+// may be in the list more than once.
+func (c *Calls) Play(ctx context.Context, name string, sounds []string) error {
 	name, b, err := c.find(ctx, name)
 	if err != nil {
 		return err
 	}
-	sounds, err := c.ast.Sounds(ctx)
+	if len(sounds) == 0 || len(sounds) > maxSounds {
+		return InputError{fmt.Sprintf("Choose 1 to %d sounds to play.", maxSounds)}
+	}
+	known, err := c.ast.Sounds(ctx)
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(sounds, func(s ari.Sound) bool { return s.ID == sound }) {
-		return InputError{"Choose one of Asterisk's sounds from the list."}
+	for _, sound := range sounds {
+		if !slices.ContainsFunc(known, func(s ari.Sound) bool { return s.ID == sound }) {
+			return InputError{fmt.Sprintf("Asterisk has no sound called %q. Choose one from the list.", sound)}
+		}
 	}
 	pb, err := c.ast.Playback(ctx, playbackPrefix+name)
 	if err == nil {
@@ -177,10 +187,10 @@ func (c *Calls) Play(ctx context.Context, name, sound string) error {
 	if !ari.IsNotFound(err) {
 		return err
 	}
-	return c.ast.PlayOnBridge(ctx, b.ID, playbackPrefix+name, sound)
+	return c.ast.PlayOnBridge(ctx, b.ID, playbackPrefix+name, sounds)
 }
 
-// StopPlaying stops the conference's sound. Nothing playing is fine.
+// StopPlaying stops the conference's sounds, including any still to come. Nothing playing is fine.
 func (c *Calls) StopPlaying(ctx context.Context, name string) error {
 	name, err := cleanName(name)
 	if err != nil {
@@ -235,6 +245,7 @@ func (c *Calls) onStasisStart(ctx context.Context, e events.Envelope) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ch := start.Channel
+	ctx = trace.New(ctx, c.hub)
 	if err := c.joinConference(ctx, ch, start.Args[1], start.Args[0] == inviteArg); err != nil {
 		// Don't leave the caller in silence.
 		c.log.Warn("caller could not join; hanging up", "conference", start.Args[1], "channel", ch.Name, "err", err)

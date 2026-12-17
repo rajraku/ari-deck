@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Conferences } from "./Conferences";
+import { feedRows } from "./events";
 import { Phones } from "./Phones";
 import { Settings } from "./Settings";
 import { Sounds } from "./Sounds";
@@ -79,55 +80,43 @@ function AriBadge({ caps }: { caps?: Capabilities }) {
   );
 }
 
-/** The live event feed, on screen whichever page is open. */
+const KINDS = { action: "Action", "ari-go": "ari-go", http: "HTTP", event: "Event" };
+
+/** ARI events and AriDeck's own calls, on screen whichever page is open. */
 function EventConsole() {
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState("");
   const { events, connected, clear } = useEventStream(paused);
-  const shown = useMemo(
-    () => events.filter((e) => !filter || e.type.toLowerCase().includes(filter.toLowerCase())),
-    [events, filter],
-  );
+  const rows = useMemo(() => feedRows(events, filter), [events, filter]);
 
   return (
     <aside className="events" aria-label="Events">
       <div className="toolbar">
         <h2>Events</h2>
         <span className={connected ? "dot ok" : "dot bad"} aria-label={connected ? "live" : "offline"} />
-        <input aria-label="Filter events by type" placeholder="Filter by type" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input
+          aria-label="Filter events"
+          placeholder="Filter, such as http or Bridge"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
         <button onClick={() => setPaused((p) => !p)}>{paused ? "Resume" : "Pause"}</button>
         <button onClick={clear}>Clear</button>
       </div>
       <div className="feed">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Time</th>
-              <th>Type</th>
-              <th>Data</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown
-              .slice()
-              .reverse()
-              .map((e) => (
-                <tr key={`${e.seq}-${e.type}`}>
-                  <td>{e.seq}</td>
-                  <td>{new Date(e.time).toLocaleTimeString()}</td>
-                  <td>{e.type}</td>
-                  <td>
-                    <details>
-                      <summary>JSON</summary>
-                      <pre>{JSON.stringify(e.data, null, 2)}</pre>
-                    </details>
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-        {shown.length === 0 && <p className="muted">Waiting for events…</p>}
+        {rows.map((r) => (
+          <details key={`${r.event.seq}-${r.event.type}`} className={`row ${r.kind}`}>
+            <summary>
+              <span className="muted">{new Date(r.at / 1000).toLocaleTimeString()}</span>
+              <span className="tag">{KINDS[r.kind]}</span>
+              <span>
+                {r.text} {r.result && <span className={r.failed ? "failed" : "muted"}>{r.result}</span>}
+              </span>
+            </summary>
+            <pre>{JSON.stringify(r.event.data, null, 2)}</pre>
+          </details>
+        ))}
+        {rows.length === 0 && <p className="muted">Waiting for events…</p>}
       </div>
     </aside>
   );

@@ -19,7 +19,7 @@ type Calls interface {
 	CreateConference(ctx context.Context, name string) (string, error)
 	EndConference(ctx context.Context, name string) error
 	Invite(ctx context.Context, name string, phones []string) (service.Invited, error)
-	Play(ctx context.Context, name, sound string) error
+	Play(ctx context.Context, name string, sounds []string) error
 	StopPlaying(ctx context.Context, name string) error
 }
 
@@ -62,12 +62,12 @@ func (s *Server) callRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/conferences/{name}/playback", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Sound string `json:"sound"`
+			Sounds []string `json:"sounds"`
 		}
 		if !readJSON(w, r, &in) {
 			return
 		}
-		s.answer(w, http.StatusNoContent, nil, s.Calls.Play(r.Context(), r.PathValue("name"), in.Sound))
+		s.answer(w, http.StatusNoContent, nil, s.Calls.Play(r.Context(), r.PathValue("name"), in.Sounds))
 	})
 	mux.HandleFunc("DELETE /api/v1/conferences/{name}/playback", func(w http.ResponseWriter, r *http.Request) {
 		s.answer(w, http.StatusNoContent, nil, s.Calls.StopPlaying(r.Context(), r.PathValue("name")))

@@ -92,8 +92,8 @@ func (f *fakeAsterisk) Hangup(_ context.Context, channel string) error {
 	return errGone // already hung up: must not count as a failure
 }
 
-func (f *fakeAsterisk) PlayOnBridge(_ context.Context, bridge, playback, sound string) error {
-	f.log("play", bridge, playback, sound)
+func (f *fakeAsterisk) PlayOnBridge(_ context.Context, bridge, playback string, sounds []string) error {
+	f.log("play", bridge, playback, strings.Join(sounds, "+"))
 	return nil
 }
 
@@ -168,17 +168,20 @@ func TestConferenceLifecycle(t *testing.T) {
 		t.Fatalf("Conferences = %+v, %v", list, err)
 	}
 
-	if err := c.Play(ctx, "sales", "beep"); !errors.As(err, &clash) {
+	if err := c.Play(ctx, "sales", []string{"beep"}); !errors.As(err, &clash) {
 		t.Fatalf("play while playing: %v", err)
 	}
 	delete(f.playing, "arideck-play-sales")
-	if err := c.Play(ctx, "sales", "/etc/passwd"); !errors.As(err, &bad) {
+	if err := c.Play(ctx, "sales", []string{"beep", "/etc/passwd"}); !errors.As(err, &bad) || !strings.Contains(bad.Error(), "/etc/passwd") {
 		t.Fatalf("unknown sound: %v", err)
 	}
-	if err := c.Play(ctx, "nope", "beep"); !errors.Is(err, ErrNotFound) {
+	if err := c.Play(ctx, "sales", nil); !errors.As(err, &bad) {
+		t.Fatalf("no sounds: %v", err)
+	}
+	if err := c.Play(ctx, "nope", []string{"beep"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown conference: %v", err)
 	}
-	if err := c.Play(ctx, "sales", "digits/1"); err != nil {
+	if err := c.Play(ctx, "sales", []string{"digits/1", "beep", "digits/1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.StopPlaying(ctx, "sales"); err != nil {
@@ -187,7 +190,7 @@ func TestConferenceLifecycle(t *testing.T) {
 	if err := c.EndConference(ctx, "sales"); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, f, "play arideck-conf-sales arideck-play-sales digits/1", "stop arideck-play-sales",
+	expect(t, f, "play arideck-conf-sales arideck-play-sales digits/1+beep+digits/1", "stop arideck-play-sales",
 		"hangup c1", "hangup gone", "delete arideck-conf-sales")
 }
 

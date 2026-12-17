@@ -67,6 +67,10 @@ export function Conferences() {
 
 function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => Promise<unknown>) => Promise<boolean> }) {
   const [sound, setSound] = useState("");
+  const [queue, setQueue] = useState<string[]>([]);
+  const typed = sound.trim();
+  // What Play will play: the list, then whatever is still in the box.
+  const toPlay = typed ? [...queue, typed] : queue;
   const [inviting, setInviting] = useState(false);
   const path = `/conferences/${encodeURIComponent(conf.name)}`;
   const callers = conf.participants.length;
@@ -76,9 +80,12 @@ function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => P
     if (callers > 0 && !window.confirm(`End "${conf.name}" and hang up ${people}?`)) return;
     void run(() => api(path, "DELETE"));
   };
-  const play = (e: FormEvent) => {
+  const play = async (e: FormEvent) => {
     e.preventDefault();
-    void run(() => api(`${path}/playback`, "POST", { sound: sound.trim() }));
+    if (await run(() => api(`${path}/playback`, "POST", { sounds: toPlay }))) {
+      setQueue([]);
+      setSound("");
+    }
   };
 
   return (
@@ -107,16 +114,46 @@ function ConferenceCard({ conf, run }: { conf: Conference; run: (action: () => P
           <button onClick={() => void run(() => api(`${path}/playback`, "DELETE"))}>Stop</button>
         </div>
       ) : (
-        <form className="toolbar" onSubmit={play}>
-          <input
-            aria-label={`Sound to play in ${conf.name}`}
-            placeholder="Choose a sound"
-            list="sounds"
-            required
-            value={sound}
-            onChange={(e) => setSound(e.target.value)}
-          />
-          <button type="submit">Play</button>
+        <form onSubmit={(e) => void play(e)}>
+          {queue.length > 0 && (
+            <ol className="queue" aria-label="Sounds to play, in order">
+              {queue.map((s, i) => (
+                <li key={i}>
+                  {s}{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    aria-label={`Remove ${s}`}
+                    onClick={() => setQueue((q) => q.filter((_, n) => n !== i))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="toolbar">
+            <input
+              aria-label={`Sound to play in ${conf.name}`}
+              placeholder="Choose a sound"
+              list="sounds"
+              value={sound}
+              onChange={(e) => setSound(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={!typed}
+              onClick={() => {
+                setQueue(toPlay);
+                setSound("");
+              }}
+            >
+              Add another
+            </button>
+            <button type="submit" disabled={toPlay.length === 0}>
+              {toPlay.length > 1 ? `Play ${toPlay.length} sounds` : "Play"}
+            </button>
+          </div>
         </form>
       )}
     </article>

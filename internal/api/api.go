@@ -60,7 +60,7 @@ func (s *Server) Handler() http.Handler {
 		problem(w, http.StatusNotFound, "Not found", "no such API route")
 	})
 	mux.Handle("/", s.ui())
-	return securityHeaders(auth.SameOrigin(mux))
+	return securityHeaders(auth.SameOrigin(s.traced(mux)))
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

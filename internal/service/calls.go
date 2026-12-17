@@ -25,7 +25,7 @@ type Asterisk interface {
 	Answer(ctx context.Context, channelID string) error
 	CallIntoApp(ctx context.Context, endpoint, channelID, args, callerID string, ringFor time.Duration) error
 	Hangup(ctx context.Context, channelID string) error
-	PlayOnBridge(ctx context.Context, bridgeID, playbackID, sound string) error
+	PlayOnBridge(ctx context.Context, bridgeID, playbackID string, sounds []string) error
 	Playback(ctx context.Context, id string) (ari.Playback, error)
 	StopPlayback(ctx context.Context, id string) error
 }

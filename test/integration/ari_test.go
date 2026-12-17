@@ -136,14 +136,14 @@ func TestConference(t *testing.T) {
 	}
 	wait("the caller to join", func() bool { c, _ := sales(); return len(c.Participants) == 1 })
 
-	if err := calls.Play(ctx, "sales", "demo-congrats"); err != nil {
+	if err := calls.Play(ctx, "sales", []string{"beep", "demo-congrats"}); err != nil {
 		t.Fatal(err)
 	}
-	wait("the sound to start", func() bool { c, _ := sales(); return c.Playing == "demo-congrats" })
+	wait("the second sound to start", func() bool { c, _ := sales(); return c.Playing == "demo-congrats" })
 	if err := calls.StopPlaying(ctx, "sales"); err != nil {
 		t.Fatal(err)
 	}
-	wait("the sound to stop", func() bool { c, _ := sales(); return c.Playing == "" })
+	wait("the sounds to stop", func() bool { c, _ := sales(); return c.Playing == "" })
 
 	if err := calls.EndConference(ctx, "sales"); err != nil {
 		t.Fatal(err)

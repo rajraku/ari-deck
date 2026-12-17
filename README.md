@@ -2,7 +2,7 @@
 
 A web console for Asterisk over ARI: run conferences, see which phones are online, browse sounds and watch every event live, from your browser.
 
-> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. You can set the Asterisk server, list phones and sounds, create and end conferences, play sounds into them and watch events. Sign-in and roles are not built yet.
+> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. You can set the Asterisk server, list phones and sounds, create and end conferences, play sounds into them and watch events. The Events panel also shows the ari-go calls and ARI requests behind each action. Sign-in and roles are not built yet.
 
 AriDeck is one Go program. It holds a single connection to the Asterisk REST Interface (ARI) and serves a React web app with the UI baked in, so a release is one file plus a config file. The browser only ever talks to AriDeck; Asterisk's credentials stay on the server.
 
@@ -107,7 +107,8 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 cmd/arideck/        main: commands (serve, doctor, version), flags
 internal/config/    .env + YAML + ARIDECK_* loading and validation
 internal/secret/    the key that encrypts saved passwords
-internal/ari/       the one ARI connection: connect, reconnect, forward events, call tracing
+internal/ari/       the one ARI connection: connect, reconnect, forward events, make calls
+internal/trace/     puts AriDeck's own calls in the event feed
 internal/events/    event hub: number, buffer, filter, fan out to browsers
 internal/state/     live model of bridges, channels and endpoints
 internal/service/   use cases such as "create a conference"
