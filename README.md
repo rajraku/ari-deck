@@ -2,7 +2,7 @@
 
 A web console for Asterisk over ARI: run conferences, see which phones are online, browse sounds and watch every event live, from your browser.
 
-> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. You can set the Asterisk server, list phones and sounds, create and end conferences, play sounds into them and watch events. The Events panel also shows the ari-go calls and ARI requests behind each action. Sign-in and roles are not built yet.
+> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. You can set the Asterisk server, list phones and sounds (with a built-in or custom filter), create and end conferences, play sounds into them and watch events. The Events panel also shows the ari-go calls and ARI requests behind each action. Sign-in and roles are not built yet.
 
 AriDeck is one Go program. It holds a single connection to the Asterisk REST Interface (ARI) and serves a React web app with the UI baked in, so a release is one file plus a config file. The browser only ever talks to AriDeck; Asterisk's credentials stay on the server.
 
@@ -46,6 +46,12 @@ docker compose -f deploy/docker-compose.with-asterisk.yml up --build
 ```
 
 `make pbx-up` and `make dev-up` run the same two setups.
+
+With Podman, [`deploy/podman-compose.with-asterisk.yml`](deploy/podman-compose.with-asterisk.yml) runs both together. It also works from a Windows checkout and adds test phones 2001-2100. It doesn't point AriDeck at the test server: on the Settings screen, use `http://asterisk:8088/ari`, user `arideck` and `ARI_PASSWORD` from `deploy/.env`.
+
+```sh
+podman compose -f deploy/podman-compose.with-asterisk.yml up --build -d
+```
 
 ## Settings
 
@@ -95,6 +101,8 @@ exten => 8000,1,Answer()
  same => n,Hangup()
 ```
 
+**Your own sounds:** put them in a language folder, such as `/var/lib/asterisk/sounds/en/custom/`. They show on the Sounds screen as `custom/<name>`, can be played into conferences, and are tinted under the **Custom** filter. A sound with no description in Asterisk's sound index also counts as custom.
+
 ## Security
 
 AriDeck controls your phone system: anyone who can use it can hang up calls, and later phases add listening in and recording. Keep it on a private network or behind TLS, use AriDeck's own roles, and keep ARI on localhost or TLS too. Many places require callers to be told when a call is recorded or monitored; the supervisor role is off for new users for that reason.
@@ -117,7 +125,7 @@ internal/auth/      users, roles, bootstrap admin, origin checks
 internal/store/     SQLite: users, audit log, event history
 internal/ami/       optional AMI client (later phase)
 web/                React + TypeScript + Vite; build is embedded in the binary
-deploy/             Docker setup for AriDeck; deploy/asterisk is the optional Asterisk 24 test server
+deploy/             Docker and Podman setups for AriDeck; deploy/asterisk is the optional Asterisk 24 test server
 test/integration/   tests against a real Asterisk
 ```
 
