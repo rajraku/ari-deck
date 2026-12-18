@@ -13,7 +13,7 @@ export function Phones() {
   const shown = phones.filter((p) => p.number.includes(filter.trim()) && (!onlineOnly || p.state === "online"));
 
   return (
-    <section>
+    <section className="grid-screen">
       <h2>Phones</h2>
       {error && <p className="notice">{error}</p>}
       {data && (
@@ -33,29 +33,31 @@ export function Phones() {
               only
             </label>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Number</th>
-                <th>Status</th>
-                <th>Calls</th>
-                <th>Type</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((p) => (
-                <tr key={`${p.technology}/${p.number}`}>
-                  <td>{p.number}</td>
-                  <td>
-                    <span className={p.state === "online" ? "dot ok" : "dot off"} />{" "}
-                    {p.state[0].toUpperCase() + p.state.slice(1)}
-                  </td>
-                  <td>{p.calls || ""}</td>
-                  <td>{p.technology}</td>
+          <div className="grid-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Status</th>
+                  <th>Calls</th>
+                  <th>Type</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={`${p.technology}/${p.number}`}>
+                    <td>{p.number}</td>
+                    <td>
+                      <span className={p.state === "online" ? "dot ok" : "dot off"} />{" "}
+                      {p.state[0].toUpperCase() + p.state.slice(1)}
+                    </td>
+                    <td>{p.calls || ""}</td>
+                    <td>{p.technology}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {shown.length === 0 && <p className="muted">No phones match.</p>}
         </>
       )}
