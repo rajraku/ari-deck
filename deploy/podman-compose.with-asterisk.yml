@@ -1,0 +1,37 @@
+# Podman version of docker-compose.with-asterisk.yml: AriDeck and the optional
+# Asterisk 24 test server together. Needs .env and deploy/.env, as that file does.
+#   podman compose -f deploy/podman-compose.with-asterisk.yml up --build -d
+#
+# Three differences:
+# - AriDeck is not pointed at the test server. Connect it from the Settings
+#   screen: address http://asterisk:8088/ari, user arideck, password
+#   ARI_PASSWORD from deploy/.env.
+# - On Windows, Git can check files out with CRLF line endings, and Linux can't
+#   run entrypoint.sh that way. The asterisk service strips them inside the
+#   container before starting, so the original files stay as they are.
+# - Asterisk uses asterisk/conf-podman/pjsip.conf, which adds phones 2001-2100.
+name: arideck
+services:
+  asterisk:
+    extends:
+      file: asterisk/docker-compose.yml
+      service: asterisk
+    volumes:
+      - ./asterisk/conf-podman:/conf-podman:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        cp /conf-podman/*.conf /etc/asterisk/templates/
+        && sed -i 's/\r$$//' /usr/local/bin/entrypoint.sh /etc/asterisk/templates/*.conf
+        && exec /usr/local/bin/entrypoint.sh "$$@"
+      - entrypoint
+    command: ["asterisk", "-f", "-vvv"]
+
+  arideck:
+    extends:
+      file: docker-compose.yml
+      service: arideck
+
+volumes:
+  arideck-data:

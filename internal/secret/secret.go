@@ -8,6 +8,7 @@
 package secret
 
 import (
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -42,7 +43,7 @@ func Load(envValue, path string) (Key, Source, error) {
 		if len(envValue) < minLen {
 			return Key{}, "", fmt.Errorf("ARIDECK_SECRET_KEY must be at least %d characters", minLen)
 		}
-		return derive(envValue), FromEnv, nil
+		return loaded(envValue, FromEnv)
 	}
 
 	raw, err := os.ReadFile(path)
@@ -52,7 +53,7 @@ func Load(envValue, path string) (Key, Source, error) {
 		if len(text) < minLen {
 			return Key{}, "", fmt.Errorf("secret key file %s is too short", path)
 		}
-		return derive(text), FromFile, nil
+		return loaded(text, FromFile)
 	case !errors.Is(err, fs.ErrNotExist):
 		return Key{}, "", fmt.Errorf("read secret key: %w", err)
 	}
@@ -77,8 +78,32 @@ func Load(envValue, path string) (Key, Source, error) {
 	if err := f.Close(); err != nil {
 		return Key{}, "", fmt.Errorf("write secret key: %w", err)
 	}
-	return derive(text), GeneratedFile, nil
+	return loaded(text, GeneratedFile)
 }
 
+// kdfSalt and kdfIterations stretch the text key with PBKDF2-HMAC-SHA256:
+// ARIDECK_SECRET_KEY may be a passphrase, so a plain hash is not enough.
+// The salt is fixed because a key from the environment has nowhere to keep
+// one; it still keeps AriDeck's keys apart from other uses of the same text.
+const (
+	kdfSalt       = "arideck/secret-key/v1"
+	kdfIterations = 600_000
+)
+
 // derive turns any text key into 32 bytes of key material.
-func derive(text string) Key { return sha256.Sum256([]byte(text)) }
+func derive(text string) (Key, error) {
+	b, err := pbkdf2.Key(sha256.New, text, []byte(kdfSalt), kdfIterations, len(Key{}))
+	if err != nil {
+		return Key{}, fmt.Errorf("derive secret key: %w", err)
+	}
+	return Key(b), nil
+}
+
+// loaded derives the key from text and reports where it came from.
+func loaded(text string, src Source) (Key, Source, error) {
+	k, err := derive(text)
+	if err != nil {
+		return Key{}, "", err
+	}
+	return k, src, nil
+}

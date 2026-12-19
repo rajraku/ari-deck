@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -39,16 +40,14 @@ var ErrNotConfigured = errors.New("no Asterisk server set")
 
 // Manager keeps the ARI connection alive and publishes its events.
 type Manager struct {
-	cfg config.ARI
 	hub *events.Hub
 	log *slog.Logger
 
 	mu     sync.RWMutex
+	cfg    config.ARI
+	cancel context.CancelFunc // ends the current server's session; nil before Run
 	client lib.Client
 	status Status
-
-	// recorder receives traced ARI HTTP calls; nil records nothing.
-	recorder Recorder
 
 	// dial is swapped in tests.
 	dial func(ctx context.Context, opts *native.Options) (lib.Client, error)
@@ -68,10 +67,6 @@ func NewManager(cfg config.ARI, hub *events.Hub, log *slog.Logger) *Manager {
 	}
 }
 
-// SetRecorder sends every ARI HTTP call to r, for the call trace view.
-// Call it before Run.
-func (m *Manager) SetRecorder(r Recorder) { m.recorder = r }
-
 // Status returns the current link status.
 func (m *Manager) Status() Status {
 	m.mu.RLock()
@@ -90,33 +85,42 @@ func (m *Manager) Client() lib.Client {
 // It is used by "arideck doctor" and by Run. The client stays connected
 // until ctx is cancelled or Close is called.
 func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
-	if !m.cfg.Configured() {
+	m.mu.RLock()
+	cfg := m.cfg
+	m.mu.RUnlock()
+	return m.connect(ctx, cfg)
+}
+
+func (m *Manager) connect(ctx context.Context, cfg config.ARI) (lib.Client, string, error) {
+	if !cfg.Configured() {
 		return nil, "", ErrNotConfigured
 	}
-	wsURL, err := eventsURL(m.cfg.URL)
+	wsURL, err := eventsURL(cfg.URL)
 	if err != nil {
 		return nil, "", err
 	}
-	httpClient := &http.Client{
-		Timeout:   10 * time.Second,
-		Transport: &TracingTransport{Recorder: m.recorder},
-	}
+	httpClient := m.httpClient()
 	// The library retries its WebSocket dial forever and only returns once
 	// connected, so a wrong address or password would hang here. Check
 	// with one REST call first to fail fast with a clear message.
-	if err := m.probe(ctx, httpClient); err != nil {
+	if err := probe(ctx, httpClient, cfg); err != nil {
 		return nil, "", err
 	}
 	cl, err := m.dial(ctx, &native.Options{
-		Application:  m.cfg.App,
-		URL:          m.cfg.URL,
+		Application:  cfg.App,
+		URL:          cfg.URL,
 		WebsocketURL: wsURL,
-		Username:     m.cfg.User,
-		Password:     m.cfg.Password,
-		SubscribeAll: m.cfg.SubscribeAll,
+		Username:     cfg.User,
+		Password:     cfg.Password,
+		SubscribeAll: cfg.SubscribeAll,
 		HTTPClient:   httpClient,
 	})
 	if err != nil {
+		return nil, "", err
+	}
+	// When ctx ends mid-dial, the library returns without an error.
+	if err := ctx.Err(); err != nil {
+		cl.Close()
 		return nil, "", err
 	}
 	info, err := cl.Asterisk().Info(nil)
@@ -127,23 +131,74 @@ func (m *Manager) Connect(ctx context.Context) (lib.Client, string, error) {
 	return cl, info.SystemInfo.Version, nil
 }
 
+func (m *Manager) httpClient() *http.Client {
+	return &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: &TracingTransport{},
+	}
+}
+
+// Check tries cfg's address and password with one REST call, without
+// touching the current connection.
+func (m *Manager) Check(ctx context.Context, cfg config.ARI) error {
+	if !cfg.Configured() {
+		return ErrNotConfigured
+	}
+	return probe(ctx, m.httpClient(), cfg)
+}
+
+// safeEndpoint matches the only URLs AriDeck sends ARI requests to: http or
+// https, a host, and a path, with no whitespace, query or fragment.
+var safeEndpoint = regexp.MustCompile(`^https?://[^\s/?#]+(/[^\s?#]*)?$`)
+
+// infoURL turns the ARI base URL into its /asterisk/info URL, refusing
+// anything that is not a plain http(s) address. The base URL can come from
+// the Settings screen, so it is checked here, right before the request.
+func infoURL(base string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil {
+		return "", fmt.Errorf("ari.url: %w", err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "", fmt.Errorf("ari.url %q must be an http(s) URL such as http://127.0.0.1:8088/ari", base)
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/asterisk/info"
+	u.RawPath, u.RawQuery, u.Fragment = "", "", ""
+	target := u.String()
+	if !safeEndpoint.MatchString(target) {
+		return "", fmt.Errorf("ari.url %q is not a plain http(s) address", base)
+	}
+	return target, nil
+}
+
 // probe makes one authenticated GET /asterisk/info.
-func (m *Manager) probe(ctx context.Context, hc *http.Client) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(m.cfg.URL, "/")+"/asterisk/info", nil)
+func probe(ctx context.Context, hc *http.Client, cfg config.ARI) error {
+	target, err := infoURL(cfg.URL)
 	if err != nil {
 		return err
 	}
-	req.SetBasicAuth(m.cfg.User, m.cfg.Password)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(cfg.User, cfg.Password)
 	res, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach ARI at %s: %w", m.cfg.URL, err)
+		// url.Error repeats the URL; keep only the cause.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("cannot reach ARI at %s: %w", cfg.URL, err)
 	}
 	res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized:
-		return fmt.Errorf("ARI refused user %q: check the ARI user and password (ari.conf)", m.cfg.User)
+		return fmt.Errorf("ARI refused user %q: check the ARI user and password (ari.conf)", cfg.User)
+	case res.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("no ARI at %s (404 Not Found): the address usually ends in /ari", cfg.URL)
 	case res.StatusCode != http.StatusOK:
-		return fmt.Errorf("ARI at %s answered %s", m.cfg.URL, res.Status)
+		return fmt.Errorf("ARI at %s answered %s", cfg.URL, res.Status)
 	}
 	return nil
 }
@@ -169,26 +224,53 @@ func eventsURL(base string) (string, error) {
 	return u.String(), nil
 }
 
-// Run connects, forwards events and reconnects until ctx is cancelled.
-// Delays grow from 1s to 30s between failed attempts.
-//
-// With no server set, Run waits idle until ctx is cancelled.
-// TODO(v0.1): the Settings screen hands Run a new server without a restart.
+// SetServer switches to another Asterisk server. A running manager drops
+// its current connection and connects to the new one right away.
+func (m *Manager) SetServer(cfg config.ARI) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cfg = cfg
+	m.status = Status{App: cfg.App, Configured: cfg.Configured()}
+	if m.cancel != nil {
+		m.cancel()
+	}
+}
+
+// Run keeps AriDeck connected to the current server until ctx is
+// cancelled, starting over whenever SetServer changes it.
 func (m *Manager) Run(ctx context.Context) error {
-	if !m.cfg.Configured() {
-		m.log.Info("no Asterisk server set; AriDeck runs unconnected until an admin sets one")
+	for ctx.Err() == nil {
+		session, cancel := context.WithCancel(ctx)
+		m.mu.Lock()
+		cfg := m.cfg
+		m.cancel = cancel
+		m.mu.Unlock()
+		m.runServer(session, cfg)
+		cancel()
+	}
+	return ctx.Err()
+}
+
+// runServer connects to one server, forwards events and reconnects until
+// ctx ends. Delays grow from 1s to 30s between failed attempts. With no
+// server set, it waits idle.
+func (m *Manager) runServer(ctx context.Context, cfg config.ARI) {
+	if !cfg.Configured() {
+		m.log.Info("no Asterisk server set; AriDeck runs unconnected until one is set")
 		<-ctx.Done()
-		return ctx.Err()
+		return
 	}
 	delay := time.Second
 	for {
-		cl, version, err := m.Connect(ctx)
+		cl, version, err := m.connect(ctx, cfg)
 		if err != nil {
-			m.setStatus(func(s *Status) { s.Connected = false; s.LastError = err.Error() })
+			if !m.update(ctx, func() { m.status.Connected = false; m.status.LastError = err.Error() }) {
+				return
+			}
 			m.log.Warn("ARI connect failed", "err", err.Error(), "retry_in", delay)
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return
 			case <-time.After(delay):
 			}
 			delay = min(delay*2, 30*time.Second)
@@ -196,10 +278,13 @@ func (m *Manager) Run(ctx context.Context) error {
 		}
 
 		delay = time.Second
-		m.mu.Lock()
-		m.client = cl
-		m.status = Status{Configured: true, Connected: true, App: m.cfg.App, AsteriskVersion: version, Since: time.Now().UTC()}
-		m.mu.Unlock()
+		if !m.update(ctx, func() {
+			m.client = cl
+			m.status = Status{Configured: true, Connected: true, App: cfg.App, AsteriskVersion: version, Since: time.Now().UTC()}
+		}) {
+			cl.Close()
+			return
+		}
 		m.log.Info("ARI connected", "asterisk", version)
 		m.publishLink("connected")
 
@@ -209,17 +294,30 @@ func (m *Manager) Run(ctx context.Context) error {
 		m.mu.Lock()
 		m.client = nil
 		m.status.Connected = false
-		if err != nil && !errors.Is(err, context.Canceled) {
-			m.status.LastError = err.Error()
+		if ctx.Err() == nil {
+			m.status.LastError = errString(err)
 		}
 		m.mu.Unlock()
 		m.publishLink("disconnected")
 
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return
 		}
 		m.log.Warn("ARI link lost, reconnecting", "err", errString(err))
 	}
+}
+
+// update runs f under the lock unless ctx has ended, so a server that was
+// just replaced can't overwrite the new one's status. It reports whether
+// f ran.
+func (m *Manager) update(ctx context.Context, f func()) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ctx.Err() != nil {
+		return false
+	}
+	f()
+	return true
 }
 
 // pump forwards events until the link drops or ctx ends.
@@ -255,12 +353,6 @@ func (m *Manager) pump(ctx context.Context, cl lib.Client) error {
 func (m *Manager) publishLink(state string) {
 	data, _ := json.Marshal(m.Status())
 	m.hub.Publish("arideck.ari."+state, nil, data)
-}
-
-func (m *Manager) setStatus(f func(*Status)) {
-	m.mu.Lock()
-	f(&m.status)
-	m.mu.Unlock()
 }
 
 // refs lists the resources an event is about, for per-resource filters.

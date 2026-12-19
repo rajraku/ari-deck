@@ -30,6 +30,7 @@ import (
 	"github.com/rajraku/ari-deck/internal/config"
 	"github.com/rajraku/ari-deck/internal/events"
 	"github.com/rajraku/ari-deck/internal/secret"
+	"github.com/rajraku/ari-deck/internal/service"
 	"github.com/rajraku/ari-deck/web"
 )
 
@@ -97,10 +98,10 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// The key is not used until saved settings arrive in v0.1, but loading
-	// it now means the file exists from the first start and gets backed up.
+	// This key encrypts the passwords AriDeck saves. Loading it here means the
+	// file exists from the first start and gets backed up.
 	keyPath := cfg.SecretKeyPath()
-	_, src, err := secret.Load(cfg.SecretKey, keyPath)
+	key, src, err := secret.Load(cfg.SecretKey, keyPath)
 	if err != nil {
 		return err
 	}
@@ -110,21 +111,26 @@ func serve(args []string) error {
 	case secret.FromFile:
 		log.Debug("secret key loaded", "path", keyPath)
 	}
-	if !cfg.ARI.Configured() {
-		log.Warn("no Asterisk server set; sign in as an admin and set it on the Settings screen, or set ari.url in the config file")
-	}
-
 	hub := events.NewHub(cfg.Events.Buffer, 512)
 	mgr := ari.NewManager(cfg.ARI, hub, log)
+	settings := service.NewARISettings(cfg.ARI, cfg.SettingsPath(), key, mgr)
+	if err := settings.Load(); err != nil {
+		log.Error("cannot use the saved Asterisk server", "err", err) // start anyway; it can be set again
+	}
+	if !mgr.Status().Configured {
+		log.Warn("no Asterisk server set; set it on the Settings screen, or set ari.url in the config file")
+	}
 	go func() {
 		if err := mgr.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("ARI manager stopped", "err", err)
 		}
 	}()
+	calls := service.NewCalls(mgr, hub, log)
+	go calls.Run(ctx)
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           (&api.Server{Hub: hub, ARI: mgr, UI: web.Dist(), Log: log}).Handler(),
+		Handler:           (&api.Server{Hub: hub, ARI: mgr, UI: web.Dist(), Log: log, Settings: settings, Calls: calls}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

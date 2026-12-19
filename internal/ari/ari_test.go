@@ -127,3 +127,78 @@ func TestRunRecordsFailureAndStopsOnCancel(t *testing.T) {
 		t.Fatalf("attempts = %d, want 1 (backoff starts at 1s)", attempts)
 	}
 }
+
+func TestCheck(t *testing.T) {
+	good := fakeARI(t)
+	m := NewManager(config.Default().ARI, events.NewHub(10, 10), nil)
+	if err := m.Check(context.Background(), good); err != nil {
+		t.Fatalf("Check = %v", err)
+	}
+	bad := good
+	bad.Password = "wrong"
+	if err := m.Check(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "password") {
+		t.Fatalf("wrong password: %v", err)
+	}
+	bad = good
+	bad.URL = strings.TrimSuffix(good.URL, "/ari")
+	if err := m.Check(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "/ari") {
+		t.Fatalf("missing /ari: %v", err)
+	}
+	if m.Status().Configured {
+		t.Fatal("Check must not change the current server")
+	}
+}
+
+func TestSetServerSwitchesWithoutRestart(t *testing.T) {
+	m := NewManager(config.Default().ARI, events.NewHub(10, 10), nil)
+	dialled := make(chan string, 10)
+	m.dial = func(ctx context.Context, o *native.Options) (lib.Client, error) {
+		dialled <- o.URL
+		return nil, errors.New("stop here")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- m.Run(ctx) }()
+
+	// From idle, then again while the first server waits to retry.
+	for range 2 {
+		cfg := fakeARI(t)
+		m.SetServer(cfg)
+		for deadline := time.After(5 * time.Second); ; {
+			select {
+			case got := <-dialled:
+				if got != cfg.URL {
+					continue // a last attempt at the previous server
+				}
+			case <-deadline:
+				t.Fatalf("never dialled %s", cfg.URL)
+			}
+			break
+		}
+		if !m.Status().Configured {
+			t.Fatal("status should say a server is set")
+		}
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run returned %v", err)
+	}
+}
+
+func TestInfoURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://asterisk:8088/ari":     "http://asterisk:8088/ari/asterisk/info",
+		"https://10.0.0.5:8089/ari/":   "https://10.0.0.5:8089/ari/asterisk/info",
+		"http://pbx.example/ari?x=1#y": "http://pbx.example/ari/asterisk/info",
+	} {
+		got, err := infoURL(in)
+		if err != nil || got != want {
+			t.Errorf("infoURL(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "ftp://pbx/ari", "file:///etc/passwd", "http:///ari", "gopher://pbx:70/"} {
+		if got, err := infoURL(in); err == nil {
+			t.Errorf("infoURL(%q) = %q; want an error", in, got)
+		}
+	}
+}

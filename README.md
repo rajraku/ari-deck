@@ -2,7 +2,7 @@
 
 A web console for Asterisk over ARI: run conferences, see which phones are online, browse sounds and watch every event live, from your browser.
 
-> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. The v0.1 features below are not built yet.
+> **Status: early scaffold (phase 0).** The service builds, connects to ARI and streams events to a basic console. You can set the Asterisk server, list phones and sounds (with a built-in or custom filter), create and end conferences, play sounds into them and watch events. The Events panel also shows the ari-go calls and ARI requests behind each action. Sign-in and roles are not built yet.
 
 AriDeck is one Go program. It holds a single connection to the Asterisk REST Interface (ARI) and serves a React web app with the UI baked in, so a release is one file plus a config file. The browser only ever talks to AriDeck; Asterisk's credentials stay on the server.
 
@@ -29,7 +29,7 @@ Then run it either way:
 
 Open http://localhost:8080. Until a server is set, AriDeck runs unconnected and says so at the top of the page.
 
-> **Today (phase 0):** sign-in and the Settings screen arrive in v0.1. Until then, set the server in the config file (`ari.url`, see below) or with `ARIDECK_ARI_URL` and `ARIDECK_ARI_PASSWORD` in `.env`, then run `./bin/arideck doctor` to check the connection.
+> **Today (phase 0):** the screens work, but sign-in arrives in v0.1. Until then, anyone who can open AriDeck can change the server and run conferences, so keep it on localhost.
 
 ### No Asterisk yet? Optional test server
 
@@ -47,12 +47,18 @@ docker compose -f deploy/docker-compose.with-asterisk.yml up --build
 
 `make pbx-up` and `make dev-up` run the same two setups.
 
+With Podman, [`deploy/podman-compose.with-asterisk.yml`](deploy/podman-compose.with-asterisk.yml) runs both together. It also works from a Windows checkout and adds test phones 2001-2100. It doesn't point AriDeck at the test server: on the Settings screen, use `http://asterisk:8088/ari`, user `arideck` and `ARI_PASSWORD` from `deploy/.env`.
+
+```sh
+podman compose -f deploy/podman-compose.with-asterisk.yml up --build -d
+```
+
 ## Settings
 
 Settings come from, highest priority first: environment variables (`ARIDECK_*`), the `.env` file, an optional YAML config file (`-config arideck.yaml`, see [`arideck.example.yaml`](arideck.example.yaml)), and built-in defaults. Passwords and the secret key are only read from the environment or from a file path, never from the YAML, so the YAML can live in Git.
 
-- **Asterisk server:** set by an admin on the Settings screen and saved in AriDeck's database, with the ARI password encrypted. A server in the config file or environment takes priority.
-- **Data folder:** `data/` in the folder AriDeck runs from (`/data` in Docker) holds the database and `secret.key`, the key that encrypts saved passwords. AriDeck creates the key on first start unless `ARIDECK_SECRET_KEY` is set. Back up the whole folder: without the key, saved passwords have to be entered again.
+- **Asterisk server:** set on the Settings screen. AriDeck tests the connection, then saves it with the ARI password encrypted (in `settings.json` in the data folder for now, in the database once that arrives) and reconnects without a restart. A server in the config file or environment takes priority.
+- **Data folder:** `data/` in the folder AriDeck runs from (`/data` in Docker) holds the saved settings, the database (from v0.1) and `secret.key`, the key that encrypts saved passwords. AriDeck creates the key on first start unless `ARIDECK_SECRET_KEY` is set. Back up the whole folder: without the key, saved passwords have to be entered again.
 - **Network:** AriDeck listens on `127.0.0.1:8080` by default. To reach it from other machines, set up TLS (`tls.cert_file` and `tls.key_file`) or put it behind a reverse proxy and set `tls.behind_proxy: true`.
 
 ### Sign-in
@@ -86,14 +92,16 @@ password = <your ARI password>
 
 **`extensions.conf`**: how calls reach AriDeck. ARI can only put a call into a conference when the call is inside AriDeck's Stasis app. There are two ways in:
 
-- **AriDeck calls the phone.** Nothing to configure: AriDeck originates the call into its own app.
-- **The phone dials in.** Send a number to the app; the arguments name the conference:
+- **AriDeck calls the phone.** Nothing to configure: choose **Invite phones** in a conference, and each phone that answers joins it.
+- **The phone dials in.** Send a number to the app; the arguments name the conference, which AriDeck creates if it isn't running yet:
 
 ```ini
 exten => 8000,1,Answer()
  same => n,Stasis(arideck,conf,sales)
  same => n,Hangup()
 ```
+
+**Your own sounds:** put them in a language folder, such as `/var/lib/asterisk/sounds/en/custom/`. They show on the Sounds screen as `custom/<name>`, can be played into conferences, and are tinted under the **Custom** filter. A sound with no description in Asterisk's sound index also counts as custom.
 
 ## Security
 
@@ -107,7 +115,8 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 cmd/arideck/        main: commands (serve, doctor, version), flags
 internal/config/    .env + YAML + ARIDECK_* loading and validation
 internal/secret/    the key that encrypts saved passwords
-internal/ari/       the one ARI connection: connect, reconnect, forward events, call tracing
+internal/ari/       the one ARI connection: connect, reconnect, forward events, make calls
+internal/trace/     puts AriDeck's own calls in the event feed
 internal/events/    event hub: number, buffer, filter, fan out to browsers
 internal/state/     live model of bridges, channels and endpoints
 internal/service/   use cases such as "create a conference"
@@ -116,7 +125,7 @@ internal/auth/      users, roles, bootstrap admin, origin checks
 internal/store/     SQLite: users, audit log, event history
 internal/ami/       optional AMI client (later phase)
 web/                React + TypeScript + Vite; build is embedded in the binary
-deploy/             Docker setup for AriDeck; deploy/asterisk is the optional Asterisk 24 test server
+deploy/             Docker and Podman setups for AriDeck; deploy/asterisk is the optional Asterisk 24 test server
 test/integration/   tests against a real Asterisk
 ```
 

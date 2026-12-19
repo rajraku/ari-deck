@@ -46,3 +46,18 @@ func TestEnvWinsAndMustBeLongEnough(t *testing.T) {
 		t.Fatal("no file should be written when the key comes from the environment")
 	}
 }
+
+func TestDeriveIsStableAndDistinct(t *testing.T) {
+	a1, err := derive("a-key-from-the-environment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a2, _ := derive("a-key-from-the-environment")
+	b, _ := derive("another-key-from-the-env")
+	if a1 != a2 {
+		t.Fatal("the same text gave two keys")
+	}
+	if a1 == b {
+		t.Fatal("different texts gave the same key")
+	}
+}
