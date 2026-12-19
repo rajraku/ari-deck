@@ -7,7 +7,10 @@ import (
 )
 
 func TestSealAndOpen(t *testing.T) {
-	k := derive("a-key-for-this-test")
+	k, err := derive("a-key-for-this-test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	sealed, err := k.Seal("hunter2", "ari")
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +22,7 @@ func TestSealAndOpen(t *testing.T) {
 		t.Fatalf("Open = %q, %v", got, err)
 	}
 	for name, open := range map[string]func() (string, error){
-		"other key":   func() (string, error) { return derive("another-key").Open(sealed, "ari") },
+		"other key":   func() (string, error) { return mustDerive(t, "another-key").Open(sealed, "ari") },
 		"other label": func() (string, error) { return k.Open(sealed, "ami") },
 		"damaged":     func() (string, error) { return k.Open("AAAA", "ari") },
 	} {
@@ -27,4 +30,13 @@ func TestSealAndOpen(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrOpen", name, err)
 		}
 	}
+}
+
+func mustDerive(t *testing.T, text string) Key {
+	t.Helper()
+	k, err := derive(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }

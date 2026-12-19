@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -146,9 +147,37 @@ func (m *Manager) Check(ctx context.Context, cfg config.ARI) error {
 	return probe(ctx, m.httpClient(), cfg)
 }
 
+// safeEndpoint matches the only URLs AriDeck sends ARI requests to: http or
+// https, a host, and a path, with no whitespace, query or fragment.
+var safeEndpoint = regexp.MustCompile(`^https?://[^\s/?#]+(/[^\s?#]*)?$`)
+
+// infoURL turns the ARI base URL into its /asterisk/info URL, refusing
+// anything that is not a plain http(s) address. The base URL can come from
+// the Settings screen, so it is checked here, right before the request.
+func infoURL(base string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil {
+		return "", fmt.Errorf("ari.url: %w", err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "", fmt.Errorf("ari.url %q must be an http(s) URL such as http://127.0.0.1:8088/ari", base)
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/asterisk/info"
+	u.RawPath, u.RawQuery, u.Fragment = "", "", ""
+	target := u.String()
+	if !safeEndpoint.MatchString(target) {
+		return "", fmt.Errorf("ari.url %q is not a plain http(s) address", base)
+	}
+	return target, nil
+}
+
 // probe makes one authenticated GET /asterisk/info.
 func probe(ctx context.Context, hc *http.Client, cfg config.ARI) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(cfg.URL, "/")+"/asterisk/info", nil)
+	target, err := infoURL(cfg.URL)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return err
 	}

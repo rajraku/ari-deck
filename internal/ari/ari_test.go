@@ -184,3 +184,21 @@ func TestSetServerSwitchesWithoutRestart(t *testing.T) {
 		t.Fatalf("Run returned %v", err)
 	}
 }
+
+func TestInfoURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://asterisk:8088/ari":     "http://asterisk:8088/ari/asterisk/info",
+		"https://10.0.0.5:8089/ari/":   "https://10.0.0.5:8089/ari/asterisk/info",
+		"http://pbx.example/ari?x=1#y": "http://pbx.example/ari/asterisk/info",
+	} {
+		got, err := infoURL(in)
+		if err != nil || got != want {
+			t.Errorf("infoURL(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "ftp://pbx/ari", "file:///etc/passwd", "http:///ari", "gopher://pbx:70/"} {
+		if got, err := infoURL(in); err == nil {
+			t.Errorf("infoURL(%q) = %q; want an error", in, got)
+		}
+	}
+}
