@@ -101,7 +101,7 @@ exten => 8000,1,Answer()
  same => n,Hangup()
 ```
 
-**Your own sounds:** put them in a language folder, such as `/var/lib/asterisk/sounds/en/custom/`. They show on the Sounds screen as `custom/<name>`, can be played into conferences, and are tinted under the **Custom** filter. A sound with no description in Asterisk's sound index also counts as custom.
+**Your own sounds:** put them in `/var/lib/asterisk/sounds/custom/`, or in a language folder such as `/var/lib/asterisk/sounds/en/custom/`. They show on the Sounds screen as `custom/<name>`, can be played into conferences, and are tinted under the **Custom** filter. A sound with no description in Asterisk's sound index also counts as custom.
 
 ## Security
 

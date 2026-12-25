@@ -88,10 +88,45 @@ func (m *Manager) Endpoints(ctx context.Context) (out []Endpoint, err error) {
 	return out, err
 }
 
-// Sounds lists every sound Asterisk has indexed.
-func (m *Manager) Sounds(ctx context.Context) (out []Sound, err error) {
-	err = m.get(ctx, "/sounds", &out)
-	return out, err
+// customDir is the usual folder for added sounds. Directly under sounds/,
+// Asterisk takes it for a language and leaves it out of the sound's ID.
+const customDir = "custom"
+
+// Sounds lists every sound Asterisk has indexed, by the ID that plays it.
+func (m *Manager) Sounds(ctx context.Context) ([]Sound, error) {
+	var list []struct {
+		Sound
+		Formats []struct {
+			Language string `json:"language"`
+		} `json:"formats"`
+	}
+	if err := m.get(ctx, "/sounds", &list); err != nil {
+		return nil, err
+	}
+	out := make([]Sound, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	add := func(s Sound) {
+		if !seen[s.ID] {
+			seen[s.ID] = true
+			out = append(out, s)
+		}
+	}
+	for _, s := range list {
+		custom := 0
+		for _, f := range s.Formats {
+			if f.Language == customDir {
+				custom++
+			}
+		}
+		// The same name may exist both in a language folder and in custom/.
+		if custom == 0 || custom < len(s.Formats) {
+			add(s.Sound)
+		}
+		if custom > 0 {
+			add(Sound{ID: customDir + "/" + s.ID})
+		}
+	}
+	return out, nil
 }
 
 // Bridges lists every bridge, including ones AriDeck didn't create.
